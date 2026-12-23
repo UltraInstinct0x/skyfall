@@ -975,6 +975,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let voiceHealth = VoiceHealth()
     private let replySpeaker = ReplySpeaker()
     private let guidance = GuidanceController()
+    private let inspector = ScreenInspector()
     private var voicePreview: Task<Void, Never>?
     private let focusTest: Bool
     private let logEvents: Bool
@@ -1303,6 +1304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.store.snapshot.dismissed = true
                 }
                 if case .requestStarted = event {
+                    self?.inspector.clear()
                     self?.guidance.clear()
                     self?.typing.sent = false
                     self?.typing.asked = false
@@ -1426,6 +1428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopRequest() {
+        inspector.clear()
         guidance.clear()
         session?.globalStop()
     }
@@ -1705,6 +1708,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Skyfall")
         let menu = NSMenu()
+        let debug = NSMenu()
+        debug.addItem(withTitle: "Inspect Images in 2s", action: #selector(inspectImages), keyEquivalent: "").target = self
+        debug.addItem(withTitle: "Inspect Images and Controls in 2s", action: #selector(inspectAll), keyEquivalent: "").target = self
+        debug.addItem(withTitle: "Clear", action: #selector(clearInspection), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Screen Inspector", action: nil, keyEquivalent: "").submenu = debug
         let guidanceMenu = NSMenu()
         guidanceMenu.addItem(withTitle: "Cursor & Annotations…", action: #selector(openGuidance), keyEquivalent: "").target = self
         guidanceMenu.addItem(withTitle: "Preview", action: #selector(previewGuidance), keyEquivalent: "").target = self
@@ -2027,6 +2035,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.select(.cursor)
         openSettings()
     }
+
+    @objc private func inspectImages() { inspector.inspect(snapshot: store.snapshot, controls: false) }
+    @objc private func inspectAll() { inspector.inspect(snapshot: store.snapshot, controls: true) }
+    @objc private func clearInspection() { inspector.clear() }
 
     @objc private func previewGuidance() { guidance.preview() }
 

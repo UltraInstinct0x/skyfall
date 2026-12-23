@@ -63,6 +63,7 @@ public enum ActionKind: String, Sendable {
 
 /// A proposed (never injected) action for the pointer preview and the card.
 public struct ProposedAction: Sendable {
+    public var visualTrace: String?
     public var imageRects: [CGRect] = []
     public var kind: ActionKind
     public var label: String?
