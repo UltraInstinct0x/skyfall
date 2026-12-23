@@ -815,6 +815,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func setVoiceActivation(_ activation: VoiceActivation) {
         voiceSettings.activation = activation
         withLock { holdToTalkPressed = false }
+        send(.holdingToTalk(false))
         if activation == .holdToTalk {
             send(.statusText("Hold ⌥Space to talk"))
         }
@@ -839,6 +840,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // Also with nothing running: a reply may be read aloud.
         if RequestGate.isStop(text) { return text }
         let confirming = active?.withLock { $0.pendingConfirm } ?? false
+        if confirming, RequestGate.confirmationControl(text) != nil { return text }
         if confirming || asked {
             // Only a no: "no, open the window" said in the room must not
             // start something else.
@@ -882,6 +884,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return was != pressed
         }
         guard changed else { return }
+        send(.holdingToTalk(pressed))
         if pressed {
             send(.statusText("Listening…"))
             prefetchTree()
@@ -1228,13 +1231,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         do {
             try mic.start()
         } catch {
-            send(.error("microphone failed to start (\(error))"))
+            send(.voiceFailed("microphone failed to start (\(error))"))
             send(.state(.micMuted))
             return
         }
         withLock { self.mic = mic }
-        send(.state(.listening))
+        // First, or the bar takes the phrase for said and opens for a moment.
         stayAwake(forMs: 0)
+        send(.state(.listening))
     }
 
     /// Load the voice session once; false when the assets are missing.
@@ -1244,7 +1248,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         do {
             try await startVoiceSession()
         } catch {
-            send(.error(voiceLoadError(error)))
+            send(.voiceFailed(voiceLoadError(error)))
             return false
         }
         // Round 11, section D: listening has started - load the language
@@ -1687,6 +1691,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         let display = SkyfallCore.redactIfSecureSpeech(trimmed, spoken: true)
         send(.transcriptFinal(display))
+        if consumeConfirmationControl(trimmed) { return }
         // "No, click Print instead", over a question or a running plan: that
         // one ends and the new one starts, with its own confirmation.
         if withLock({ request != nil }), display != SkyfallCore.PASSWORD_REDACTION,
@@ -1886,7 +1891,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// A yes/no final answers a pending confirmation or ask instead of
     /// starting a request; false when nothing is pending or it is not an
     /// answer. The test seam (round 10b item 1).
+    private func consumeConfirmationControl(_ text: String) -> Bool {
+        guard let control = RequestGate.confirmationControl(text),
+              let active = withLock({ request }), active.withLock({ $0.pendingConfirm }) else { return false }
+        switch control {
+        case .allowOnce:
+            _ = confirmPendingRequestByVoice()
+        case .deny:
+            cancelCurrentRequest()
+        case .showOnly:
+            if !answerPermission(.showOnly) {
+                send(.statusText("Just Show Me is available on app permission requests."))
+            }
+        case .hardware:
+            send(.statusText("Always Allow needs a physical click. Say Allow Once for this request."))
+        }
+        return true
+    }
+
     func consumeAnswer(_ text: String) -> Bool {
+        if consumeConfirmationControl(text) { return true }
         guard RequestGate.isAnswer(text) else { return false }
         let confirming = withLock({ request })?.withLock { $0.pendingConfirm } ?? false
         let asked = withLock { pendingAsk != nil }

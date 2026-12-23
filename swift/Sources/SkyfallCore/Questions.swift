@@ -11,10 +11,17 @@ import Foundation
 /// A question that yes and no answer. Any other gets no such buttons.
 public func isYesNoQuestion(_ question: String) -> Bool { question.hasPrefix("Did you mean ") }
 
+private let unsureOpening = "I'm not sure what to do about \u{201C}"
+private let unsureClosing = "\u{201D}. Can you say it another way?"
+
+public func isUnsureQuestion(_ question: String) -> Bool {
+    question.hasPrefix(unsureOpening) && question.hasSuffix(unsureClosing)
+}
+
 /// For a request nothing fits: a yes would have nothing to act on.
 func unsureQuestion(_ request: String) -> String {
     let request = request.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?")))
-    return "I'm not sure what to do about \u{201C}\(request)\u{201D}. Can you say it another way?"
+    return unsureOpening + request + unsureClosing
 }
 
 private let twinOpening = "controls called \u{201C}"

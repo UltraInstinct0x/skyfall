@@ -42,7 +42,7 @@ enum SettingsTab: CaseIterable {
 
     var height: CGFloat {
         switch self {
-        case .general: return 620
+        case .general: return 720
         case .actions: return 560
         case .pointing: return 500
         case .cursor: return 700
@@ -96,6 +96,13 @@ final class SettingsController {
         didSet { VoiceSettings().activation = activation }
     }
     var holdToTalk: Bool { activation == .holdToTalk }
+    var onIdleBarChange: (() -> Void)?
+    var presentation = BarPresentation.saved {
+        didSet { UserDefaults.standard.set(presentation.rawValue, forKey: BarPresentation.key) }
+    }
+    var idleBar = IdleBar.saved() {
+        didSet { idleBar.save() }
+    }
     var typeShortcut = TypeShortcut.saved() {
         didSet { typeShortcut.save() }
     }
@@ -258,6 +265,16 @@ final class SettingsController {
                 VoiceSettings().staysAwakeSeconds = $0
                 self.refresh()
             }),
+            presentation: Binding(get: { self.presentation }, set: {
+                self.presentation = $0
+                self.onIdleBarChange?()
+                self.refresh()
+            }),
+            idleBar: Binding(get: { self.idleBar }, set: {
+                self.idleBar = $0
+                self.onIdleBarChange?()
+                self.refresh()
+            }),
             typeShortcut: Binding(get: { self.typeShortcut }, set: {
                 self.typeShortcut = $0
                 self.onTypeShortcutChange?($0)
@@ -298,6 +315,7 @@ private struct SettingsPane: View {
     let tab: SettingsTab
     @Binding var threshold: Double
     @Binding var micEnabled: Bool
+    @AppStorage("Skyfall.chimeOnUnclear") private var chimeOnUnclear = true
     @Binding var speakReplies: Bool
     @Binding var confirmAppLaunches: Bool
     @Binding var confirmRoutineActions: Bool
@@ -316,6 +334,8 @@ private struct SettingsPane: View {
     @Binding var activation: VoiceActivation
     @Binding var wakesOnNameAlone: Bool
     @Binding var staysAwakeSeconds: Double
+    @Binding var presentation: BarPresentation
+    @Binding var idleBar: IdleBar
     @Binding var typeShortcut: TypeShortcut
     @Binding var voiceEngine: VoiceEngineKind
     let lastActionMs: Double?
@@ -406,6 +426,19 @@ private struct SettingsPane: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        Section("Bar") {
+            Picker("Presentation", selection: $presentation) {
+                ForEach(BarPresentation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Text(presentation.detail).font(.caption).foregroundStyle(.secondary)
+            Picker(selection: $idleBar) {
+                ForEach(IdleBar.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Idle appearance (Classic)")
+                Text(idleBar.detail)
+            }
+            .pickerStyle(.menu).disabled(presentation != .classic)
         }
         Section("Shortcuts") {
             Picker(selection: $typeShortcut) {
@@ -526,6 +559,11 @@ private struct SettingsPane: View {
                 Text("Speak replies")
                 Text("Skyfall reads its answers out loud.")
             }
+            Toggle(isOn: $chimeOnUnclear) {
+                Text("Chime for unclear requests")
+                Text("Play a short sound instead of reading back an unrecognized request.")
+            }
+            .disabled(!speakReplies)
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
         SpeechCorrectionsSection()
