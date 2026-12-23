@@ -143,6 +143,21 @@ enum RequestGate {
         return kept.isEmpty ? toks[index...].joined(separator: " ") : String(kept)
     }
 
+    enum ConfirmationControl: Equatable { case allowOnce, deny, showOnly, hardware }
+
+    /// Match whole utterances only. Never add these to answerWords:
+    /// ordinary questions and mixed replies must not grant permissions.
+    static func confirmationControl(_ text: String) -> ConfirmationControl? {
+        switch tokens(text).joined(separator: " ") {
+        case "allow", "allow once", "proceed", "confirm": return .allowOnce
+        case "deny", "reject", "cancel", "abort", "don't allow", "dont allow", "don t allow",
+             "do not allow": return .deny
+        case "show me", "just show me": return .showOnly
+        case "always allow", "allow always": return .hardware
+        default: return nil
+        }
+    }
+
     /// A yes/no answer: every word is an answer word.
     static func isAnswer(_ text: String) -> Bool {
         let toks = tokens(text)
