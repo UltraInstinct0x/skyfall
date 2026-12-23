@@ -1488,7 +1488,10 @@ public struct PointerPreviewView: View {
                 case .click, .type, .scroll, .drag, .point, .highlight:
                     if let target = action.point {
                         let point = canvasPoint ?? target
-                        if guidance && (action.kind == .point || action.kind == .highlight), let guidanceOrigin {
+                        if !action.imageRects.isEmpty, let guidanceOrigin {
+                            GuidanceLayer(marks: action.imageRects.map { ScreenMark(.highlight, $0) },
+                                          origin: guidanceOrigin, tint: look.tint.color)
+                        } else if guidance && (action.kind == .point || action.kind == .highlight), let guidanceOrigin {
                             let rect = action.kind == .highlight
                                 ? CGRect(x: point.x, y: point.y, width: action.width ?? 80, height: action.height ?? 18)
                                 : CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
