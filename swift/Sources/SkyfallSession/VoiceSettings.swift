@@ -39,6 +39,7 @@ public struct VoiceSettings {
     public static let engineKey = "skyfall.voiceEngine"
     public static let speakRepliesKey = "skyfall.speakReplies"
     public static let speakConfirmationsKey = "skyfall.speakConfirmations"
+    public static let ignoresMacSoundKey = "skyfall.ignoresMacSound"
     public static let voiceInputKey = "skyfall.voiceInput"
     public static let inputDeviceKey = "skyfall.inputDevice"
     public static let speechLanguageKey = "skyfall.speechLanguage"
@@ -100,6 +101,16 @@ public struct VoiceSettings {
         get { defaults.object(forKey: Self.speakConfirmationsKey) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Self.speakConfirmationsKey) }
     }
+
+    /// Take what the Mac plays out of the microphone's signal, so that a video
+    /// is no request (opt-in: it changes how the microphone is opened).
+    public var ignoresMacSound: Bool {
+        get { defaults.bool(forKey: Self.ignoresMacSoundKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.ignoresMacSoundKey) }
+    }
+
+    /// Spoken replies need it too, or Skyfall would hear itself.
+    public var cancelsEcho: Bool { ignoresMacSound || speakReplies }
 
     /// Whether Skyfall listens when it starts: the person's last choice.
     /// Typing a request mutes the microphone too, but is no such choice.
