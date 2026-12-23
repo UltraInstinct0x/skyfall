@@ -419,6 +419,19 @@ enum ReplyVoices {
     }
 }
 
+struct ConfirmationRow: View {
+    let speaks: Bool
+    @State private var confirms = VoiceSettings().speakConfirmations
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { confirms }, set: { confirms = $0; VoiceSettings().speakConfirmations = $0 })) {
+            Text("Confirm actions out loud")
+            Text("Says “Done” with what it did after an action. Answers and questions are spoken either way.")
+        }
+        .disabled(!speaks)
+    }
+}
+
 struct ReplyVoiceRows: View {
     let speaks: Bool
     let preview: () -> Void

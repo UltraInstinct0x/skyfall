@@ -524,6 +524,7 @@ private struct SettingsPane: View {
                 Text("Speak replies")
                 Text("Skyfall reads its answers out loud.")
             }
+            ConfirmationRow(speaks: speakReplies)
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
         SpeechCorrectionsSection()
