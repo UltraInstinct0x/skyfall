@@ -199,7 +199,7 @@ func keyRequest(_ part: String) -> KeyCombo? {
     var name = said.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
     if name.hasPrefix("the ") { name = String(name.dropFirst(4)) }
     if name.hasSuffix(" key") { name = String(name.dropLast(4)) }
-    return KeyCombo(machine: name).flatMap { $0.isPressable ? $0 : nil }
+    return KeyCombo(machine: name).flatMap { $0.isPressable ? $0 : nil } ?? spokenChord(name)
 }
 
 /// Several keys in a row: "press 7, 8, 9", "press 7 8 and 9", "press 789".
@@ -364,11 +364,23 @@ private func parseCommand(_ lowered: String, original: String) -> Command? {
         if !rest.isEmpty { return .find(text: rest) }
     }
 
+    // A single chord, even when phrased as "hold command and press K".
+    // This never leaves a modifier held across steps.
+    if lowered.hasPrefix("hold "), let split = lowered.dropFirst(5).range(of: " and press ") {
+        let modifiers = String(lowered[..<split.lowerBound].dropFirst(5))
+        let key = String(lowered[split.upperBound...])
+        if !key.contains(" "), let combo = spokenChord(modifiers + " " + key) { return .press(combo) }
+    }
+    // Bare "option A" can refer to a choice. Only accept bare tab/space chords.
+    if let combo = spokenChord(lowered), combo.key == "tab" || combo.key == "space" {
+        return .press(combo)
+    }
     // Press.
     // Only keys that exist: "press save" is about a button.
     for prefix in pressPrefixes where lowered.hasPrefix(prefix) {
         let key = String(lowered.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         if let combo = KeyCombo(machine: key), combo.isPressable { return .press(combo) }
+        if let combo = spokenChord(key) { return .press(combo) }
     }
 
     // Type: the text after "type " keeps its original case. A field mention
@@ -419,4 +431,32 @@ public func openNameTokens(_ rest: String) -> [String] {
     }
     if !current.isEmpty { result.append(current) }
     return result
+}
+/// Parse only complete modifier + key phrases. Preserve machine notation,
+/// literal text and key lists by leaving their existing parsers in charge.
+private func spokenChord(_ phrase: String) -> KeyCombo? {
+    let aliases = [
+        "command": "command", "cmd": "command", "control": "control", "ctrl": "control",
+        "option": "option", "opt": "option", "alt": "option", "shift": "shift",
+    ]
+    guard phrase.contains(" ") || phrase.contains("+") else { return nil }
+    var words = phrase.replacingOccurrences(of: "+", with: " plus ")
+        .split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    if words.last == "key" { words.removeLast() }
+    guard let key = words.popLast(), !words.isEmpty, aliases[key] == nil else { return nil }
+    var modifiers: [String] = []
+    var separator = false
+    for word in words {
+        if word == "plus" || word == "and" {
+            guard !separator, !modifiers.isEmpty else { return nil }
+            separator = true
+        } else {
+            guard let name = aliases[word], !modifiers.contains(name) else { return nil }
+            modifiers.append(name)
+            separator = false
+        }
+    }
+    guard !modifiers.isEmpty, let combo = KeyCombo(machine: (modifiers + [key]).joined(separator: "+")),
+          combo.isPressable else { return nil }
+    return combo
 }
