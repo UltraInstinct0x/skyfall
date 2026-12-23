@@ -116,6 +116,7 @@ final class ActiveRequest: @unchecked Sendable {
     /// The question this request answers by naming one of several controls.
     let choice: PendingChoice?
     /// Where the mouse was when this was asked; nil when it does not matter.
+    var imageTrace: String?
     var imageTarget: VisualImage?
     var pointer: CGPoint?
     /// The coding agent that asked for this; nil for the person's own.
@@ -2040,9 +2041,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         } else { return nil }
         let started = DispatchTime.now()
         let pid = target.pid
+        var source = "no target"
+        var captured = false
         func result(_ actions: [PlannedAction], _ route: String = "image") -> Decision {
             var d = Decision(task: task, needsConfirmation: query.kind == .click && route == "image-click",
                              timings: timings, actions: actions, route: route)
+            active.withLock {
+                $0.imageTrace = "\(route) · \(source)\nCapture: \(captured ? "yes" : "no") · \(route.hasPrefix("vision-") ? "local model" : "rules")"
+            }
             d.isPointed = true
             d.timings.totalMs = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e6
             return d
@@ -2055,9 +2061,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         let scene: ImageInventory
         if query.underPointer, let point = active.pointer, let hit = ImageInventory.hit(point, pid: pid) {
+            source = "AX hit"
             scene = ImageInventory([hit])
         } else {
             scene = ImageInventory.scan(pid: pid)
+            source = scene.truncated ? "partial AX scan" : "AX scan"
         }
         let images = query.targets(in: scene, pointer: active.pointer)
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
@@ -2102,6 +2110,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                   !active.cancelled.isSet, !isSystemPromptShowing() else {
                 return answer("I couldn't capture a stable view. Please try again.")
             }
+            captured = true
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let file = directory.appendingPathComponent("image.jpg")
             do {
@@ -2671,6 +2680,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         var proposal = ProposedAction(action: first, p: decision.p, stage: decision.stage,
                                       needsConfirmation: decision.needsConfirmation)
+        proposal.visualTrace = active.withLock { $0.imageTrace }
         if decision.route == "image-mark" {
             proposal.imageRects = decision.actions.compactMap {
                 guard case let .highlight(_, x, y, w, h) = $0 else { return nil }
