@@ -38,6 +38,7 @@ public struct VoiceSettings {
     public static let activationKey = "skyfall.voiceActivation"
     public static let engineKey = "skyfall.voiceEngine"
     public static let speakRepliesKey = "skyfall.speakReplies"
+    public static let speakConfirmationsKey = "skyfall.speakConfirmations"
     public static let voiceInputKey = "skyfall.voiceInput"
     public static let inputDeviceKey = "skyfall.inputDevice"
     public static let speechLanguageKey = "skyfall.speechLanguage"
@@ -91,6 +92,13 @@ public struct VoiceSettings {
     public var speakReplies: Bool {
         get { defaults.bool(forKey: Self.speakRepliesKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.speakRepliesKey) }
+    }
+
+    /// Say "Done — …" after an action. Only with spoken replies on; answers
+    /// and questions are spoken either way.
+    public var speakConfirmations: Bool {
+        get { defaults.object(forKey: Self.speakConfirmationsKey) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Self.speakConfirmationsKey) }
     }
 
     /// Whether Skyfall listens when it starts: the person's last choice.

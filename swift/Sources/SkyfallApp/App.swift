@@ -1375,7 +1375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .permissionRequest(let app):
             replySpeaker.speak(app.question)
         case .responseDone(let status):
-            guard status == .completed, !store.snapshot.shownOnly,
+            guard status == .completed, VoiceSettings().speakConfirmations, !store.snapshot.shownOnly,
                   let action = store.snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }

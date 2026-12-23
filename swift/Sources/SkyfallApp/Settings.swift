@@ -564,6 +564,7 @@ private struct SettingsPane: View {
                 Text("Play a short sound instead of reading back an unrecognized request.")
             }
             .disabled(!speakReplies)
+            ConfirmationRow(speaks: speakReplies)
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
         SpeechCorrectionsSection()

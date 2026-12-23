@@ -30,18 +30,21 @@ import Testing
         #expect(settings.speechLanguage == "en-US")
         #expect(settings.replyVoice == nil)
         #expect(settings.replySpeed == 0.95)
+        #expect(settings.speakConfirmations)
 
         settings.voiceInput = false
         settings.inputDevice = "mic"
         settings.speechLanguage = "ko-KR"
         settings.replyVoice = "voice"
         settings.replySpeed = 9
+        settings.speakConfirmations = false
         let read = VoiceSettings(defaults: defaults)
         #expect(!read.voiceInput)
         #expect(read.inputDevice == "mic")
         #expect(read.speechLanguage == "ko-KR")
         #expect(read.replyVoice == "voice")
         #expect(read.replySpeed == VoiceSettings.replySpeeds.upperBound)
+        #expect(!read.speakConfirmations)
 
         settings.inputDevice = nil
         #expect(read.inputDevice == nil)
