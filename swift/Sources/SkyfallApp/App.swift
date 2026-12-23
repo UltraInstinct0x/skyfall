@@ -1327,7 +1327,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .answer:
                 if let text = proposed.text { replySpeaker.speak(text, isAnswer: true) }
             case .ask:
-                if let question = proposed.question { replySpeaker.speak(question) }
+                guard let question = proposed.question else { return }
+                if SkyfallCore.isUnsureQuestion(question),
+                   UserDefaults.standard.object(forKey: "Skyfall.chimeOnUnclear") as? Bool ?? true {
+                    if NSSound(named: NSSound.Name("Tink"))?.play() != true { NSSound.beep() }
+                } else {
+                    replySpeaker.speak(question)
+                }
             case .decline:
                 if let reason = proposed.text { replySpeaker.speak(reason) }
             default:

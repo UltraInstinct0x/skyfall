@@ -298,6 +298,7 @@ private struct SettingsPane: View {
     let tab: SettingsTab
     @Binding var threshold: Double
     @Binding var micEnabled: Bool
+    @AppStorage("Skyfall.chimeOnUnclear") private var chimeOnUnclear = true
     @Binding var speakReplies: Bool
     @Binding var confirmAppLaunches: Bool
     @Binding var confirmRoutineActions: Bool
@@ -524,6 +525,11 @@ private struct SettingsPane: View {
                 Text("Speak replies")
                 Text("Skyfall reads its answers out loud.")
             }
+            Toggle(isOn: $chimeOnUnclear) {
+                Text("Chime for unclear requests")
+                Text("Play a short sound instead of reading back an unrecognized request.")
+            }
+            .disabled(!speakReplies)
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
         SpeechCorrectionsSection()
