@@ -1816,7 +1816,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for choice in policyMenu.items {
             choice.state = choice.representedObject as? String == snapshot.policy.rawValue ? .on : .off
         }
-        menu.item(withTitle: "Undo last action")?.isEnabled = snapshot.undoOffer != nil
+        statusItem?.menu?.item(withTitle: "Undo last action")?.isEnabled = snapshot.undoOffer != nil
         stopMenuItem?.isEnabled = snapshot.request != nil || snapshot.paused
         resetMenuItem?.isEnabled = panels.hasCustomHUDPosition
     }
