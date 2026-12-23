@@ -38,7 +38,10 @@ public struct ImageRequest: Sendable {
         guard let found = words.first(where: { nouns.contains($0) || nouns.contains(String($0.dropLast())) && $0.last == "s" }) else { return nil }
         let noun = found.hasSuffix("s") ? String(found.dropLast()) : found
         format = ["gif","png"].contains(noun) ? noun : nil
-        underPointer = words.contains("this") || words.contains("cursor") || words.contains("mouse")
+        // "On this page" scopes the search, while "this image" points.
+        let phrase = words.joined(separator: " ")
+        let demonstrative = ["this ", "this a ", "this an "].contains { phrase.contains($0 + found) }
+        underPointer = demonstrative || words.contains("cursor") || words.contains("mouse") || words.contains("pointer")
         all = words.contains("all")
         let ranks = ["first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"]
         index = words.compactMap { ranks.firstIndex(of: $0) }.first
@@ -46,7 +49,7 @@ public struct ImageRequest: Sendable {
         if prefix == "how many" || words.first == "count" {
             kind = .count
         } else if ["highlight","point","click","select","outline"].contains(words.first ?? "") {
-            let rest = words.dropFirst().filter { !["on","at","the","page","in","readme","screen","visible","all","this","under","my","mouse","cursor","here"].contains($0) && !ranks.contains($0) }
+            let rest = words.dropFirst().filter { !["on","at","the","page","in","readme","screen","visible","all","this","under","my","mouse","cursor","pointer","here"].contains($0) && !ranks.contains($0) }
             guard Array(rest) == [found], words.filter({ ranks.contains($0) }).count <= 1 else { return nil }
             switch words.first {
             case "click", "select":

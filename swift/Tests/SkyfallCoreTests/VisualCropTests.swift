@@ -14,6 +14,9 @@ import Testing
     @Test func routeSelection() {
         #expect(ImageRequest("Describe this image")?.underPointer == true)
         #expect(ImageRequest("What images are visible on this page?")?.kind == .describe)
+        #expect(ImageRequest("What images are visible on this page?")?.underPointer == false)
+        #expect(ImageRequest("Click the first image on this page")?.index == 0)
+        #expect(ImageRequest("Is this a GIF?")?.underPointer == true)
         #expect(ImageRequest("Can you click the button?") == nil)
         #expect(ImageRequest("Is this a GIF?")?.asksAboutFormat("Is this a GIF?") == true)
     }
