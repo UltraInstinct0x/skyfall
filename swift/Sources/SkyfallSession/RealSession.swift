@@ -2030,8 +2030,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func imageDecision(_ active: ActiveRequest, target: TargetInfo, timings: Timings) async -> Decision? {
         let task = active.info.text
-        guard active.agent == nil, active.choice == nil, treeFileOverride == nil, screenProbeOverride == nil,
-              let query = ImageRequest(task), query.kind != .describe else { return nil }
+        guard active.agent == nil, active.choice == nil, treeFileOverride == nil, screenProbeOverride == nil else { return nil }
+        let query: ImageRequest
+        if let explicit = ImageRequest(task) {
+            query = explicit
+        } else if case .describe? = pointerRequest(for: task), let point = active.pointer,
+                  ImageInventory.hit(point, pid: target.pid) != nil, let implicit = ImageRequest("describe this image") {
+            query = implicit
+        } else { return nil }
         let started = DispatchTime.now()
         let pid = target.pid
         func result(_ actions: [PlannedAction], _ route: String = "image") -> Decision {
@@ -2056,6 +2062,65 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let images = query.targets(in: scene, pointer: active.pointer)
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
             return answer("The front app changed. Please try again.")
+        }
+        if query.kind == .describe {
+            let fmt = query.format
+            if let fmt, images.isEmpty {
+                return answer("I can't verify a \(fmt.uppercased()) from the image URLs. A screenshot alone can't identify the file type.")
+            }
+            if let fmt, query.asksAboutFormat(task) {
+                return answer("The image URL ends in .\(fmt). That doesn't establish its encoding or whether it moves.")
+            }
+            let region: CGRect?
+            let route: String
+            if let image = images.first, images.count == 1 {
+                region = image.bounds
+                route = "vision-image"
+            } else if query.underPointer, let point = active.pointer,
+                      let window = frontWindowFrame(pid: pid), window.contains(point) {
+                region = CGRect(x: point.x - 240, y: point.y - 180, width: 480, height: 360).intersection(window)
+                route = "vision-near-pointer"
+            } else if query.index != nil || query.underPointer {
+                return answer("I couldn't locate that image. Place the pointer over it and ask again.")
+            } else {
+                region = nil
+                route = "vision-window"
+            }
+            guard !liveSettings.isBlocked(bundleId: bundleIdentifier(pid: pid), name: target.appName),
+                  CGPreflightScreenCaptureAccess() else {
+                return answer("I can't capture this window. Check app restrictions and Screen Recording access.")
+            }
+            guard let originalWindow = frontWindowFrame(pid: pid), !active.cancelled.isSet, let model = await readyModel() else {
+                return answer("The local vision model is unavailable.")
+            }
+            guard !active.cancelled.isSet, !isSystemPromptShowing(),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let frame = frontWindowFrame(pid: pid), frame == originalWindow,
+                  let bytes = await captureWindowJPEG(pid: pid, maxWidth: region == nil ? 1400 : 3200, region: region),
+                  frontWindowFrame(pid: pid) == frame,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  !active.cancelled.isSet, !isSystemPromptShowing() else {
+                return answer("I couldn't capture a stable view. Please try again.")
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let file = directory.appendingPathComponent("image.jpg")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                        attributes: [.posixPermissions: 0o700])
+                defer { try? FileManager.default.removeItem(at: directory) }
+                try bytes.write(to: file)
+                let prompt = visualQuestion(task, approximate: route == "vision-near-pointer")
+                let progress = answerProgress(for: active)
+                let reply = try modelWork.withLock {
+                    try model.answer(image: file, question: prompt, progress: progress)
+                }
+                var d = result([.answer(text: reply.text)], route)
+                d.stage = .model
+                d.timings.answerMs = reply.totalMs
+                return d
+            } catch {
+                return answer("I couldn't analyze this image locally.")
+            }
         }
         if query.kind == .count {
             if images.isEmpty { return answer("I couldn't verify any matching images through Accessibility.") }
