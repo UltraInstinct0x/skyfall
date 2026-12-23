@@ -55,9 +55,15 @@ public struct ImageRequest: Sendable {
             case "point": kind = .point
             default: kind = .highlight
             }
-        } else if ["what","describe","explain","which","is","are","do","can","does","tell","why","where"].contains(words.first ?? "") {
+        } else if ["what","describe","explain","which","is","are","do","does","tell","why","where"].contains(words.first ?? "") || ["can you", "could you"].contains(prefix) && words.contains(where: { ["see","describe","explain","identify"].contains($0) }) {
             kind = .describe
         } else { return nil }
+    }
+
+    public func asksAboutFormat(_ task: String) -> Bool {
+        guard format != nil else { return false }
+        let words = task.lowercased().split { !$0.isLetter }.map(String.init)
+        return words.contains("animated") || ["is", "are", "does", "do"].contains(words.first ?? "")
     }
 
     public func targets(in scene: ImageInventory, pointer: CGPoint?) -> [VisualImage] {

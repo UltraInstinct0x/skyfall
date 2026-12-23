@@ -137,6 +137,22 @@ public func captureJPEG(
 /// The front window of `pid` as a JPEG up to `maxWidth` pixels wide, whatever
 /// lies over it. nil without the Screen Recording permission or a window.
 public func windowPicture(pid: pid_t, maxWidth: Double = 1400) async -> Data? {
+    await captureWindowJPEG(pid: pid, maxWidth: maxWidth, region: nil)
+}
+
+/// Map a global AX rectangle to the captured window, including negative display origins.
+func visualPixelRect(_ rect: CGRect, window: CGRect, pixels: CGSize) -> CGRect? {
+    let visible = rect.intersection(window)
+    guard !window.isEmpty, !visible.isEmpty, pixels.width > 0, pixels.height > 0 else { return nil }
+    let x = pixels.width / window.width
+    let y = pixels.height / window.height
+    return CGRect(x: (visible.minX - window.minX) * x, y: (visible.minY - window.minY) * y,
+                  width: visible.width * x, height: visible.height * y)
+        .integral.intersection(CGRect(origin: .zero, size: pixels))
+}
+
+/// Return only the requested region to the model. No full-window file is written for a crop.
+public func captureWindowJPEG(pid: pid_t, maxWidth: Double, region: CGRect?) async -> Data? {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]] ?? []
     // Front to back.
@@ -155,7 +171,15 @@ public func windowPicture(pid: pid_t, maxWidth: Double = 1400) async -> Data? {
     configuration.width = Int(width)
     configuration.height = Int((width * window.frame.height / window.frame.width).rounded())
     configuration.showsCursor = false
+    if region != nil { configuration.ignoreShadowsSingleWindow = true }
     guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     else { return nil }
-    return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    let output: CGImage
+    if let region {
+        let size = CGSize(width: image.width, height: image.height)
+        guard let box = visualPixelRect(region, window: window.frame, pixels: size),
+              let crop = image.cropping(to: box) else { return nil }
+        output = crop
+    } else { output = image }
+    return NSBitmapImageRep(cgImage: output).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
 }
