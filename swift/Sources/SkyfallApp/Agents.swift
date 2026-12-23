@@ -107,6 +107,8 @@ final class AgentsModel: ObservableObject {
     /// Until it is known what the control is called.
     private static func words(for call: AgentCall) -> String {
         switch call.tool {
+        case .annotate: "Show guidance"
+        case .clear_annotations: "Clear guidance"
         case .look: "Read \(call.app.map { String($0.prefix(40)) } ?? "the screen")"
         case .click: "Click"
         case .type: "Type"

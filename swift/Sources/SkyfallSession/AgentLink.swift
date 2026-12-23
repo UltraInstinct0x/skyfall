@@ -16,8 +16,9 @@ import Foundation
 /// One tool call, as it goes over the socket.
 public struct AgentCall: Codable, Sendable, Equatable {
     /// `connect` is the relay's own and no tool an agent can call.
-    public enum Tool: String, Codable, Sendable { case look, click, type, press, scroll, drag, open, screenshot, stop, connect }
+    public enum Tool: String, Codable, Sendable { case look, click, type, press, scroll, drag, open, screenshot, stop, connect, annotate, clear_annotations }
 
+    public var marks: [[String: String]]?
     public var tool: Tool
     /// What the agent calls itself. Shown to the person; proves nothing.
     public var client: String

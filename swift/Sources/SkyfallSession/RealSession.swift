@@ -119,6 +119,8 @@ final class ActiveRequest: @unchecked Sendable {
     var pointer: CGPoint?
     /// The coding agent that asked for this; nil for the person's own.
     let agent: AgentTask?
+    // Snapshot the policy once so a settings change cannot split a step.
+    let pointerMode = PointerMode.current
     /// What is to be done: the request's text, or for an answer the request
     /// that led to the question.
     var goal: String { choice?.request ?? info.text }
@@ -445,6 +447,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// App: called with the point whenever a click or vision-grounded click
     /// is about to be performed, so the UI can show a click ripple there.
     /// Invoked on the live loop's task — hop to the main actor in the UI.
+    public var presentMarks: (@MainActor @Sendable (Int32, String, [ScreenMark]) -> Bool)?
     public var clickFeedback: ((CGPoint) -> Void)?
     /// Where the pointer is while it draws. Called off the main thread.
     public var dragFeedback: ((CGPoint) -> Void)?
@@ -2737,6 +2740,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard event.isPhysicalTakeoverInput else { return }
         if isRestOfConfirmingClick(event, active: active) { return }
+        if active.pointerMode == .independent && active.agent == nil && event.type == .mouseMoved {
+            // Movement is harmless during AX work. Never restore over user input.
+            guard active.withLock({ state in
+                guard state.usesMouse else { return false }
+                state.mouseHome = nil
+                return true
+            }) else { return }
+        }
         if active.agent != nil {
             let usesMouse = active.withLock { $0.usesMouse }
             // With the button held for a drawing, movement comes as a drag.
@@ -2872,7 +2883,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Before an agent's step that needs the mouse: wait until the person
     /// leaves it alone. False when the step must not go on.
     private func borrowMouse(_ active: ActiveRequest, while goesOn: () -> Bool) async -> Bool {
-        guard active.agent != nil else { return goesOn() }
+        guard active.agent != nil || active.pointerMode == .independent else { return goesOn() }
         let isReal = liveInput().poster is CGEventPoster
         let started = LiveClock.nowMs()
         var told = false
@@ -2909,6 +2920,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// After the step: put the pointer back where the person left it, unless
     /// they moved it meanwhile.
     private func returnMouse(_ active: ActiveRequest) async {
+        let before = withLock { lastPersonInputMs }
         let home = active.withLock {
             defer {
                 $0.usesMouse = false
@@ -2918,7 +2930,6 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard let home else { return }
         let input = liveInput()
-        let before = withLock { lastPersonInputMs }
         // The app first takes in what happened under the pointer.
         if input.poster is CGEventPoster { try? await Task.sleep(for: .milliseconds(80)) }
         guard withLock({ lastPersonInputMs }) == before else { return }
@@ -3740,6 +3751,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         let pid = active.withLock { $0.expectedPid }
         let liveAX = screenProbeOverride == nil && pid > 0
+        let independent = active.pointerMode != .follow || active.agent != nil
+        let blockedPointer = LivePostResult(ok: false, message: "This step needs the pointer. Change Settings › Cursor and try again.")
         if let refusal = protectedInputRefusal(action, pid: pid) {
             return LivePostResult(ok: false, message: refusal)
         }
@@ -3757,7 +3770,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // not move the pointer) still shows where the click lands.
                 // Not for an agent: the person may be using the mouse, and
                 // Skyfall's own cursor shows the place.
-                if active.agent == nil {
+                if !independent {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
@@ -3765,23 +3778,28 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
             if let refusal = coveredRefusal(point, pid: pid, element: element) { return refusal }
-            guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .clickPoint(let x, let y, let target):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
             if liveAX {
-                guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                if !independent {
+                    guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                }
+                guard goesOn() else { return .interrupted }
                 if AXActions.press(at: point, pid: pid_t(pid), label: target) {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if let refusal = coveredRefusal(point, pid: pid, element: nil) { return refusal }
-            guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
             input.press(combo)
@@ -3796,19 +3814,21 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let submits = forAgent && active.withLock { $0.planIndex + 1 < $0.plan.count }
             if inserted, !submits { return LivePostResult(ok: true, message: "typed") }
             // Selected text in the field stays selected without a click.
-            if let into, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            if let into, !(independent && liveAX && AXActions.isFocused(into, pid: pid_t(pid))) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
+                guard active.pointerMode != .never else { return blockedPointer }
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
                 if let refusal = coveredRefusal(point, pid: pid, element: into) { return refusal }
-                guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+                guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
             guard goesOn() else { return .interrupted }
             input.postText(text)
             return LivePostResult(ok: true, message: "typed")
         case .scroll(let direction, let amount, let at):
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             let point: CGPoint?
             if let at {
@@ -3829,6 +3849,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             withLock { lastScrollMemory = (direction, amount) }
             return LivePostResult(ok: true, message: "scrolled")
         case .drag(let lines, let element):
+            guard active.pointerMode != .never else { return blockedPointer }
             let window = liveAX ? workingWindowFrame(pid: pid_t(pid)) : nil
             guard let frame = visibleFrame(of: element, window: window) else { return Self.outOfView }
             // The last point of the area still belongs to it.

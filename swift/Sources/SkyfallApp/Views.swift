@@ -1417,6 +1417,9 @@ public struct PointerPreviewView: View {
     /// The cursor glides between targets of one request, not across requests.
     var requestID: String?
     var track: PointerTrack?
+    var guidanceOrigin: CGPoint?
+    @AppStorage("Skyfall.guidance") private var guidance = false
+    @AppStorage("Skyfall.guidanceShape") private var guidanceStyle = "arrow"
 
     init(
         action: ProposedAction, phase: ActionPhase = .proposed, look: CursorLook = CursorLook(),
@@ -1454,13 +1457,23 @@ public struct PointerPreviewView: View {
                 case .click, .type, .scroll, .drag, .point, .highlight:
                     if let target = action.point {
                         let point = canvasPoint ?? target
-                        if action.kind == .highlight { highlight(at: point) }
-                        let words = CursorWords(action: action, phase: phase)
-                        if action.kind == .drag, phase != .proposed, let track {
-                            DrawingCursor(track: track, look: stuckToPen, start: point, canvas: geo.size, words: words)
+                        if guidance && (action.kind == .point || action.kind == .highlight), let guidanceOrigin {
+                            let rect = action.kind == .highlight
+                                ? CGRect(x: point.x, y: point.y, width: action.width ?? 80, height: action.height ?? 18)
+                                : CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
+                            let shape: ScreenMark.Shape = action.kind == .highlight ? .highlight
+                                : ScreenMark.Shape(rawValue: guidanceStyle) ?? .arrow
+                            GuidanceLayer(marks: [ScreenMark(shape, rect, text: action.label ?? "Look here")],
+                                          origin: guidanceOrigin, tint: look.tint.color)
                         } else {
-                            AgentCursorView(look: look, point: point, canvas: geo.size, words: words)
-                                .id(requestID)
+                            if action.kind == .highlight { highlight(at: point) }
+                            let words = CursorWords(action: action, phase: phase)
+                            if action.kind == .drag, phase != .proposed, let track {
+                                DrawingCursor(track: track, look: stuckToPen, start: point, canvas: geo.size, words: words)
+                            } else {
+                                AgentCursorView(look: look, point: point, canvas: geo.size, words: words)
+                                    .id(requestID)
+                            }
                         }
                     } else {
                         banner

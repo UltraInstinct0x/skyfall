@@ -232,6 +232,55 @@ extension RealSession {
             return AgentReply("")
         case .stop:
             return AgentReply(stopAgentTask() ? "Stopped." : "Nothing was running for a coding agent.")
+        case .annotate, .clear_annotations:
+            guard let session = call.session, !session.isEmpty, let presentMarks else {
+                return AgentReply("Annotations require the Skyfall app.", isError: true)
+            }
+            if call.tool == .clear_annotations {
+                _ = await presentMarks(0, session, [])
+                return AgentReply("Cleared.")
+            }
+            guard settings.access == .act, !limits.readsOnly, !isSystemPromptShowing(),
+                  let items = call.marks, (1...12).contains(items.count) else {
+                return AgentReply("Need action access and 1–12 marks outside system prompts.", isError: true)
+            }
+            guard let target = try? readable(nil, front: await agentTarget(), limits: limits),
+                  let bundle = bundleIdentifier(pid: target.pid),
+                  !liveSettings.isBlocked(bundleId: bundle, name: target.appName),
+                  let window = workingWindowFrame(pid: target.pid) else {
+                return AgentReply("No available front window.", isError: true)
+            }
+            let app = AppPermissionRequest(bundleId: bundle, name: target.appName)
+            guard memory.allows(app.key) || (!settings.asksForEachApp &&
+                (actingPolicy.actsEverywhere || liveSettings.allowedApps[bundle] != nil)) else {
+                return AgentReply("This session needs existing permission for the app.", isError: true)
+            }
+            func frame(_ id: String?) -> CGRect? {
+                guard let id, let control = memory.control(id), control.place.pid == target.pid,
+                      control.element.menu == nil, control.element.role != SECURE_TEXT_ROLE,
+                      AXActions.isInView(control.element, pid: target.pid) else { return nil }
+                return visibleFrame(of: control.element, window: window)
+            }
+            var marks: [ScreenMark] = []
+            for item in items {
+                let text = item["text"] ?? ""
+                guard let shape = ScreenMark.Shape(rawValue: item["shape"] ?? ""),
+                      let rect = frame(item["id"]), text.utf8.count <= 560, text.count <= 140,
+                      !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control
+                          || $0.properties.generalCategory == .format }) else {
+                    return AgentReply("Invalid mark or unavailable control. Call look again.", isError: true)
+                }
+                var end: CGPoint?
+                if let to = item["to"] {
+                    guard let other = frame(to) else { return AgentReply("Invalid endpoint.", isError: true) }
+                    end = CGPoint(x: other.midX, y: other.midY)
+                }
+                marks.append(ScreenMark(shape, rect, text: text, end: end))
+            }
+            guard await presentMarks(target.pid, session, marks) else {
+                return AgentReply("Check Settings › Cursor and the front window.", isError: true)
+            }
+            return AgentReply("Showing guidance.")
         case .look:
             return await look(at: call.app, find: call.find, memory: memory, limits: limits)
         case .screenshot:
@@ -363,7 +412,7 @@ extension RealSession {
             plan = [.drag(lines: lines, on: element)]
         case .open:
             (title, plan) = try opening(call)
-        case .look, .screenshot, .stop, .connect:
+        case .look, .screenshot, .stop, .connect, .annotate, .clear_annotations:
             throw Refusal("Nothing to do.")
         }
         return AgentTask(

@@ -45,7 +45,7 @@ enum SettingsTab: CaseIterable {
         case .general: return 620
         case .actions: return 560
         case .pointing: return 500
-        case .cursor: return 545
+        case .cursor: return 700
         case .voice: return 700
         case .agents: return 640
         case .privacy: return 270
@@ -355,7 +355,9 @@ private struct SettingsPane: View {
             case .general: general
             case .actions: actions
             case .pointing: PointingSections(pointing: $pointing)
-            case .cursor: CursorSections(look: $cursor)
+            case .cursor:
+                GuidanceSettings()
+                CursorSections(look: $cursor)
             case .voice: voice
             case .agents: AgentsSections(agents: $agents, model: agentsModel)
             case .privacy: HistorySections(log: .shared, openHistory: onOpenHistory)

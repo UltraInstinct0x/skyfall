@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import AVFoundation
 import Combine
 import CoreGraphics
@@ -294,8 +295,11 @@ final class PanelController {
         newestCard = card
         // A request that is over leaves its card as it was, to close.
         if cardShown, card.snapshot.isActive() { self.card = card }
-        if let pointer { pointerHost.rootView = pointer }
         self.targetPid = targetPid
+        if var pointer {
+            pointer.guidanceOrigin = GuidanceController.origin(targetScreen)
+            pointerHost.rootView = pointer
+        }
         relayout(hasPointer: hasPointer)
     }
 
@@ -955,6 +959,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let demo: Bool
     private let voiceHealth = VoiceHealth()
     private let replySpeaker = ReplySpeaker()
+    private let guidance = GuidanceController()
     private var voicePreview: Task<Void, Never>?
     private let focusTest: Bool
     private let logEvents: Bool
@@ -1200,6 +1205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Listen for coding agents, or stop.
     private func applyAgentSettings() {
+        guidance.clear()
         (driver as? RealSession)?.stopAgentTask(unlessAllowedBy: settings.agents)
         settings.agentsModel.apply(settings.agents) { [weak self] call in
             guard let self, let real = self.driver as? RealSession else {
@@ -1223,6 +1229,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 modelsRoot: SkyfallCore.modelRoot(),
                 voiceEngine: settings.voiceEngine
             )
+            real.presentMarks = { [weak self] pid, session, marks in
+                guard let self, !self.store.snapshot.isActive() || marks.isEmpty else { return false }
+                return self.guidance.show(pid: pid, session: session, marks: marks)
+            }
             real.threshold = settings.threshold
             // Decide while the user is still finishing the sentence.
             real.speculativeDecide = true
@@ -1273,6 +1283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.store.snapshot.dismissed = true
                 }
                 if case .requestStarted = event {
+                    self?.guidance.clear()
                     self?.typing.sent = false
                     self?.typing.asked = false
                 }
@@ -1389,6 +1400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopRequest() {
+        guidance.clear()
         session?.globalStop()
     }
 
@@ -1651,6 +1663,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Skyfall")
         let menu = NSMenu()
+        let guidanceMenu = NSMenu()
+        guidanceMenu.addItem(withTitle: "Cursor & Annotations…", action: #selector(openGuidance), keyEquivalent: "").target = self
+        guidanceMenu.addItem(withTitle: "Preview", action: #selector(previewGuidance), keyEquivalent: "").target = self
+        guidanceMenu.addItem(withTitle: "Show Local Image…", action: #selector(showReference), keyEquivalent: "").target = self
+        guidanceMenu.addItem(withTitle: "Clear", action: #selector(clearGuidance), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Spatial Annotations", action: nil, keyEquivalent: "").submenu = guidanceMenu
         menu.addItem(withTitle: "Show/Hide bar", action: #selector(toggleBar), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Reset HUD position", action: #selector(resetHUDPosition), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Mute microphone", action: #selector(toggleMute), keyEquivalent: "").target = self
@@ -1942,6 +1960,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func endTyping() {
         typing = TypingMode()
         renderPanels(snapshot: store.snapshot)
+    }
+
+    @objc private func openGuidance() {
+        settings.select(.cursor)
+        openSettings()
+    }
+
+    @objc private func previewGuidance() { guidance.preview() }
+
+    @objc private func showReference() {
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.png, .jpeg]
+        if picker.runModal() == .OK, let url = picker.url, let image = NSImage(contentsOf: url) {
+            guidance.preview(image: image)
+        }
+    }
+
+    @objc private func clearGuidance() {
+        guidance.clear()
+        let kind = PointerPreviewView.content(of: store.snapshot)?.action.kind
+        if kind == .point || kind == .highlight {
+            store.snapshot.dismissed = true
+            renderPanels(snapshot: store.snapshot)
+        }
     }
 
     @objc private func openAgentSettings() {
