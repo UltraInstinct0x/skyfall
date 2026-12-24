@@ -155,7 +155,7 @@ private func parseVerbLast(_ text: String) -> InstantParse? {
 }
 
 private func normalizeGrammarText(_ text: String) -> String {
-    var result = text.lowercased().trimmingCharacters(in: .whitespaces)
+    var result = text.lowercasedPlain.trimmingCharacters(in: .whitespaces)
     while result.hasSuffix(".") { result = String(result.dropLast()).trimmingCharacters(in: .whitespaces) }
     return result
 }

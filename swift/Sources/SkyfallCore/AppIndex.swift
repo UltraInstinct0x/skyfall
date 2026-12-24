@@ -219,7 +219,7 @@ public struct AppIndex: Sendable {
     /// id, then word-prefix match ("settings" -> System Settings, "map" ->
     /// Maps), then aliases. A name in another language has to be whole.
     public func resolve(_ raw: String) -> AppResolution {
-        var query = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        var query = raw.trimmingCharacters(in: .whitespaces).lowercasedPlain
         for prefix in ["my ", "the ", "an ", "a "] where query.hasPrefix(prefix) {
             query = String(query.dropFirst(prefix.count))
         }
@@ -318,7 +318,7 @@ public struct AppIndex: Sendable {
 
     /// Letters and digits only: "What's App" and "WhatsApp" are one name.
     static func joined(_ name: String) -> String {
-        String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+        String(name.lowercasedPlain.filter { $0.isLetter || $0.isNumber })
     }
 
     /// `key` is another name of the app, as `joined`: the one macOS shows in
@@ -334,7 +334,7 @@ public struct AppIndex: Sendable {
     /// Without the word for what it is, only a whole name counts: "the new
     /// browser" is not News.
     public func resolveSaid(_ raw: String) -> AppResolution {
-        let name = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        let name = raw.trimmingCharacters(in: .whitespaces).lowercasedPlain
         let names = [name, Language.withoutParticle(name)].compactMap { $0 }
         for name in names {
             let resolution = resolve(name)

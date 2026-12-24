@@ -103,7 +103,7 @@ struct CommandWords: Sendable {
         guard !whole.isEmpty || !starts.isEmpty else { return nil }
         let text = request.precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
-        let lowered = text.lowercased()
+        let lowered = text.lowercasedPlain
         // What follows a command is cut out of `text` by its place in `lowered`.
         guard lowered.count == text.count else { return nil }
         let plain = withoutEndings(lowered)

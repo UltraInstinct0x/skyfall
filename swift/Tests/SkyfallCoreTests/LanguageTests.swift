@@ -14,6 +14,20 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
 
 /// What every language has to bring along.
 @Suite struct LanguageTests {
+    @Test("A capital İ is an i, wherever a request or a label is compared")
+    func dottedCapital() {
+        #expect("İptal".lowercased() != "iptal")
+        #expect("İptal".lowercasedPlain == "iptal" && "SİL".lowercasedPlain == "sil")
+        // What follows a command is cut out by its place: the length stays.
+        #expect("İleri git".lowercasedPlain.count == "İleri git".count)
+        #expect("Install".lowercasedPlain == "install" && "ż".lowercasedPlain == "ż")
+        #expect(NormalizedText("İzin Ver").value == "izin ver")
+        #expect(NormalizedText("İzin Ver".decomposedStringWithCanonicalMapping).value == "izin ver")
+        #expect(AppIndex.joined("İstatistik") == "istatistik")
+        let apps = [AppRef(bundleId: "com.fake.istatistik", name: "İstatistik", url: nil)]
+        #expect(AppIndex(scanDirs: [], running: apps).resolve("İstatistik").singleApp?.name == "İstatistik")
+    }
+
     @Test("Each language has words for every act and every change", arguments: Language.all.map(\.code))
     func complete(code: String) throws {
         let language = try #require(Language.all.first { $0.code == code })
