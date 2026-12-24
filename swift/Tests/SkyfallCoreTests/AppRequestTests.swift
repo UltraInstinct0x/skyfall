@@ -244,3 +244,25 @@ import Testing
         #expect(opened.name == app)
     }
 }
+
+/// The names apps have in Turkish.
+@Suite struct TurkishAppNameTests {
+    @Test("macOS names its apps in Turkish, and a name takes an ending before the verb", arguments: [
+        ("open notlar", "Notes"), ("open hesap makinesi", "Calculator"), ("open sistem ayarları", "System Settings"),
+        ("Notları aç", "Notes"), ("Notlar'ı aç.", "Notes"), ("Hesap makinesini aç", "Calculator"), ("Safari'yi aç", "Safari"),
+        ("Sistem ayarlarını açar mısın?", "System Settings"), ("Takvim uygulamasını aç", "Calendar"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
+

@@ -1,0 +1,68 @@
+// Menu bar
+"menu.toggleBar" = "Çubuğu Göster/Gizle";
+"menu.reset" = "Çubuğun Konumunu Sıfırla";
+"menu.policy" = "Skyfall bir eylem bulduğunda";
+"menu.history" = "Geçmiş…";
+"menu.settings" = "Ayarlar…";
+"menu.checkUpdates" = "Güncellemeleri Denetle…";
+"menu.updateTo" = "%@ Sürümüne Güncelle…";
+"menu.working" = "%@ için çalışıyor";
+"menu.quit" = "Çık";
+
+// App permissions
+"policy.ask" = "Her uygulama için sor";
+"policy.showOnly" = "Yalnızca göster";
+"policy.always" = "Tüm uygulamalarda izin ver";
+"policy.neverAsk" = "Hiç sorma, göndermeden veya silmeden önce bile";
+"policy.neverTitle" = "Tüm onaylar kapatılsın mı?";
+"policy.neverDetail" = "Skyfall her uygulamada sormadan gönderir, siler, satın alır ve kapatır. Sizi yanlış duyarsa veya yanlış düğmeyi seçerse bunu geri alamayabilirsiniz.\n\nDuraklatmak için fareyi oynatın veya bir tuşa basın. ⇧⌘Esc durdurur.";
+"policy.neverButton" = "Hiç Sorma";
+"policy.allTitle" = "Skyfall tüm uygulamalarda işlem yapsın mı?";
+"policy.allDetail" = "Her uygulama için ayrı ayrı sormadan tıklar ve yazar. Göndermeden, silmeden veya satın almadan önce yine sorar.\n\nDuraklatmak için fareyi oynatın veya bir tuşa basın. ⇧⌘Esc durdurur.";
+"policy.allButton" = "Tümünde İzin Ver";
+
+// Voice
+"voice.preview" = "Merhaba, ben Skyfall. Sesim böyle.";
+"voice.runtime" = "konuşma tanıma kitaplığı";
+"voice.parakeet" = "Parakeet konuşma modeli";
+"voice.detector" = "ses algılayıcı";
+"voice.missing" = "Ses kapalı. Yüklü değil: %@. Ayarlar › Modeller bölümünden indirin";
+"voice.microphone" = "mikrofon";
+"voice.lidClosed" = "Ses yok: kapak kapalıyken %@ çalışmıyor. Ayarlar › Ses bölümünden başka bir aygıt seçin.";
+"voice.silence" = "Ses gelmiyor. Kaynak: %@. Ayarlar › Ses bölümünden denetleyin.";
+
+// Another copy
+"copy.title" = "Skyfall zaten çalışıyor";
+"copy.running" = "Skyfall zaten çalışıyor.";
+"copy.runningFrom" = "Skyfall zaten çalışıyor. Konum: %@.";
+"copy.detail" = "Bu kopyayı kullanmak için önce menü çubuğundan diğerinden çıkın.";
+"copy.detailFrom" = "Çalışan kopyanın konumu: %@. Bu kopyayı kullanmak için önce menü çubuğundan diğerinden çıkın.";
+
+// Snapshot command and sample data
+"cli.checkFailed" = "real-check başarısız oldu: %@";
+"cli.debugOnly" = "--onboarding-autopilot yalnızca hata ayıklama içindir: hata ayıklama derlemesi kullanın veya SKYFALL_DEBUG=1 ayarlayın";
+"cli.autopilotFailed" = "otomatik pilot kurulumu başarısız oldu: %@";
+"cli.noOnboarding" = "ilk kurulum denetleyicisi yok";
+"cli.axFailed" = "ax-dump başarısız oldu: %@";
+"snapshot.wrote" = "%@.png yazıldı";
+"snapshot.wroteSize" = "%@ yazıldı (%@×%@)";
+"sample.finder" = "Finder";
+"sample.pizza" = "pizza";
+"snapshot.languageUsage" = "--snapshot-language şu değerlerden birini gerektirir: %@";
+"snapshot.failed" = "görüntüler oluşturulamadı: %@";
+"sample.request" = "3. çeyrek makbuzlarını Finans adlı bir klasöre koy";
+"sample.desktop" = "Masaüstü";
+"sample.weather" = "Hava durumu";
+"sample.weatherLower" = "hava durumu";
+"sample.weatherQuoted" = "\"Hava durumu\"";
+"sample.proceed" = "“Sürdür”";
+"sample.clickFolder" = "Tıkla: “Yeni Klasör”";
+"sample.readFinder" = "Finder'ı oku";
+"sample.notes" = "Notlar";
+"sample.address" = "Adres";
+"sample.calculator" = "Hesap Makinesi";
+"sample.answer" = "Sayfada pizza araması görünüyor.";
+"sample.decline" = "TextEdit'te yeniden yüklenecek bir şey yok.";
+"sample.searchWeb" = "Web'de ara";
+"sample.newFolder" = "Yeni Klasör";
+"sample.share" = "Paylaş";
