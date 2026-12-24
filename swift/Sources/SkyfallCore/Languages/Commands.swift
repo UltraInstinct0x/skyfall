@@ -24,6 +24,15 @@ struct CommandWords: Sendable {
     /// What a request starts and ends with, around something else: "busca …
     /// en esta página" is "find … on this page".
     private(set) var around: [(start: String, end: String, english: (start: String, end: String))] = []
+    /// Where the verb comes last: what a request ends with, to the English it
+    /// starts with, the longest first. "Merhaba yaz" is "type Merhaba". Each
+    /// starts with a space or an apostrophe.
+    private(set) var ends: [(said: String, english: String)] = []
+    /// An ending that makes a word a name: "Ayşe'yi ara" calls her. What ends
+    /// like that before such a verb is no text to type or to search for.
+    private var nameEndings: [String] = []
+    /// The verbs a request ends with: one before "ve" ends a first request.
+    private var lastVerbs: Set<String> = []
     /// What starts like a command and is none: "escribe en la barra" names a
     /// field, it is not text to type.
     private var unchanged: [String] = []
@@ -58,7 +67,7 @@ struct CommandWords: Sendable {
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
         unchanged: [String] = [], fields: [String] = [], joiners: [String] = [],
-        opensThenGoesOn: Bool = false
+        opensThenGoesOn: Bool = false, ends: [String: [String]] = [:], nameEndings: [String] = [], lastVerbs: [String] = []
     ) {
         self.openings = openings
         self.endings = endings
@@ -85,6 +94,15 @@ struct CommandWords: Sendable {
         self.fields = Set(fields)
         self.joiners = Set(joiners)
         self.opensThenGoesOn = opensThenGoesOn
+        var endPairs: [(said: String, english: String)] = []
+        for (english, said) in ends {
+            for phrase in said { endPairs.append((said: phrase, english: english + " ")) }
+        }
+        self.ends = endPairs.sorted { $0.said.count > $1.said.count }
+        repeated += Dictionary(grouping: endPairs) { $0.said }.filter { $0.value.count > 1 }.keys
+        self.nameEndings = nameEndings
+        let last = (Array(self.whole.keys) + endPairs.map { $0.said }).compactMap { $0.split(separator: " ").last.map(String.init) }
+        self.lastVerbs = Set(last + lastVerbs)
         let said = Array(self.whole.keys) + startPairs.map { $0.said } + aroundPairs.map { $0.start }
         firstWords = Set(said.compactMap { $0.split(separator: " ").first.map(String.init) })
         verbs = Set(self.whole.keys.filter { !$0.contains(" ") })
@@ -100,14 +118,16 @@ struct CommandWords: Sendable {
     /// The request in the English the rules read, or nil when it starts with
     /// no command of this language.
     func english(for request: String) -> String? {
-        guard !whole.isEmpty || !starts.isEmpty else { return nil }
+        guard !whole.isEmpty || !starts.isEmpty || !ends.isEmpty else { return nil }
         let text = request.precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
         let lowered = text.lowercasedPlain
         // What follows a command is cut out of `text` by its place in `lowered`.
         guard lowered.count == text.count else { return nil }
         let plain = withoutEndings(lowered)
-        guard let first = plain.split(separator: " ", maxSplits: 1).first, firstWords.contains(String(first)) else { return nil }
+        guard let first = plain.split(separator: " ", maxSplits: 1).first, firstWords.contains(String(first)) else {
+            return verbLast(text, plain)
+        }
         if let english = whole[plain] { return english }
         if unchanged.contains(where: (plain + " ").hasPrefix) { return nil }
         for pair in around where plain.hasPrefix(pair.start) && plain.hasSuffix(pair.end) {
@@ -116,7 +136,7 @@ struct CommandWords: Sendable {
             guard !asksForMore(String(middle), afterName: false) else { return nil }
             return pair.english.start + String(middle) + pair.english.end
         }
-        guard let start = starts.first(where: { lowered.hasPrefix($0.said) }) else { return nil }
+        guard let start = starts.first(where: { lowered.hasPrefix($0.said) }) else { return verbLast(text, plain) }
         let rest = text.dropFirst(start.said.count)
         guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         if opensThenGoesOn, start.english == "open ", let (name, more) = nameAndMore(String(rest)) {
@@ -126,6 +146,24 @@ struct CommandWords: Sendable {
             !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english))
         else { return nil }
         return start.english + String(rest)
+    }
+
+    /// "Merhaba yaz": the verb the request ends with, in English, before what
+    /// stands in front of it. `plain` is the start of `text`, in lowercase.
+    private func verbLast(_ text: String, _ plain: String) -> String? {
+        guard let end = ends.first(where: { plain.hasSuffix($0.said) }) else { return nil }
+        let object = text.prefix(plain.count - end.said.count).trimmingCharacters(in: .whitespaces)
+        let said = object.lowercasedPlain.split(separator: " ").map(String.init)
+        guard let last = said.last, fields.isDisjoint(with: words(object)) else { return nil }
+        // A name is called or written to, and its ending says so. After an
+        // apostrophe of its own the verb has taken that ending already.
+        if end.said.hasPrefix(" "), nameEndings.contains(where: last.hasSuffix) { return nil }
+        // "Safari'yi aç ve kedi ara" is two requests.
+        let second = zip(said, said.dropFirst()).contains { before, word in
+            let verb = lastVerbs.contains(before.trimmingCharacters(in: .punctuationCharacters))
+            return verb && (joiners.contains(word) || before.last.map { ",.;".contains($0) } == true)
+        }
+        return second ? nil : end.english + object
     }
 
     /// True when a second request follows the object of a command: "… y busca

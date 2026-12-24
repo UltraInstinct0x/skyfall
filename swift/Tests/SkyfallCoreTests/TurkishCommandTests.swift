@@ -95,15 +95,47 @@ import Testing
     @Test("What names no app opens and quits none", arguments: [
         "Bluetooth'u aç", "Bluetooth'u kapat", "sesi kapat", "sesi aç", "dosyayı aç", "ilk bağlantıyı aç", "bu pencereyi aç", "saat kaç",
         "kapıyı kapat", "bildirimleri kapat", "Safari'yi açma", "tam ekrandan çık", "videoyu başlat", "ışıkları aç",
-        "X'e git", "YouTube'a git",
     ])
     func noApp(said: String) {
         #expect(steps(said, front: "safari").isEmpty, "\(steps(said, front: "safari"))")
     }
 
+    @Test("The verb comes last, and what stands before it is the name or the text", arguments: [
+        ("Home butonuna tıkla", "click Home"), ("Home butonuna bas", "click Home"), ("Gönder'e tıkla", "click Gönder"),
+        ("Ayarlar’a tıkla.", "click Ayarlar"), ("Eklentiler sekmesine tıkla lütfen", "click Eklentiler"),
+        ("merhaba yaz", "type merhaba"), ("Merhaba Dünya yaz.", "type Merhaba Dünya"), ("İyi günler yazar mısın?", "type İyi günler"),
+        ("kedi ara", "search for kedi"), ("kedi videoları arar mısın", "search for kedi videoları"), ("tuz ve biber ara", "search for tuz ve biber"),
+        ("YouTube'da kedi ara", "search for kedi on youtube"), ("Google’da ekmek tarifi ara", "search for ekmek tarifi on google"),
+        ("bu sayfada fatura bul", "find fatura on this page"), ("fatura bul", "find fatura"), ("escape tuşuna bas", "press escape"),
+        ("x.com'a git", "go to x.com"), ("YouTube'a git", "go to YouTube"), ("Gönder butonu nerede", "where is Gönder"),
+        ("arama alanı nerede?", "where is arama alanı"), ("Eklentiler butonunu göster", "point at Eklentiler"),
+    ])
+    func verbLast(said: String, english: String) {
+        #expect(Language.inEnglish(said) == english)
+    }
+
+    @Test("Text to type keeps its letters and its case, and a search its words")
+    func typing() {
+        #expect(parseRequest("Merhaba, Ayşe! yaz") == .single(.type(text: "Merhaba, Ayşe!")))
+        #expect(typingPayload("İyi günler yaz") == "İyi günler")
+        #expect(parseRequest("fatura bul") == .single(.find(text: "fatura")))
+        #expect(parseRequest("Gönder butonu nerede") == .single(.point(target: "gönder")))
+        #expect(isSearchRequest("tuz ve biber ara") && typingPayload("tuz ve biber ara") == "tuz ve biber")
+        func url(_ said: String) -> String? {
+            guard case .single(.openURL(let url, _))? = parseRequest(said) else { return nil }
+            return url
+        }
+        #expect(url("x.com'a git")?.contains("x.com") == true)
+        #expect(url("YouTube'da kedi ara")?.contains("youtube.com/results?search_query=kedi") == true)
+        #expect(url("Google'da ekmek tarifi ara")?.contains("google.com/search?q=ekmek") == true)
+    }
+
     @Test("What only looks like a command stays as it was said", arguments: [
-        "ileri", "devam", "devam et", "kedi ara", "merhaba yaz", "bağlantıyı kopyala", "PDF olarak kaydet", "pencereyi büyüt",
+        "ileri", "devam", "devam et", "bağlantıyı kopyala", "PDF olarak kaydet", "pencereyi büyüt",
         "gönderimi geri al", "aç", "durma", "iptal etme", "aşağı kaydırma", "sekmeyi kapatma",
+        // A field, something to write, a name, a second request, the opposite.
+        "arama kutusuna kedi yaz", "bir mesaj yaz", "adımı yaz", "Ayşe'ye yaz", "Ayşe'yi ara", "Safari'yi aç ve kedi ara",
+        "Safari'yi aç, kedi ara", "kedi arama", "merhaba yazma", "ana sayfaya tıkla", "buraya tıkla", "yaz",
     ])
     func unchanged(said: String) {
         #expect(Language.inEnglish(said) == said)
@@ -135,9 +167,9 @@ import Testing
     func lists() {
         let commands = Language.turkish.commands
         #expect(commands.repeated.isEmpty, "\(commands.repeated)")
-        for phrase in Array(commands.whole.keys) + commands.openings + commands.endings {
+        for phrase in Array(commands.whole.keys) + commands.ends.map(\.said) + commands.openings + commands.endings {
             #expect(phrase == phrase.lowercasedPlain.precomposedStringWithCanonicalMapping && !phrase.contains("  "), "\(phrase)")
-            #expect(phrase == phrase.trimmingCharacters(in: .whitespaces), "\(phrase)")
+            #expect(!phrase.hasSuffix(" "), "\(phrase)")
         }
         for english in Set(commands.whole.values) { #expect(parseRequest(english) != nil, "\(english)") }
         // Spanish and Polish are asked first: none of these is theirs.

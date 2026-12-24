@@ -211,9 +211,9 @@ extension Language {
     }
 
     /// Commands as they are said in Turkish, each list under the English that
-    /// Grammar.swift reads. The verb comes last, so only whole requests are
-    /// here: one with a name or with text in it ("kedi ara") goes to the
-    /// model as it was said, and "Safari'yi aç" is in `apps`.
+    /// Grammar.swift reads. The verb comes last: a whole request is in
+    /// `whole`, one with a name or with text before the verb in `ends`
+    /// ("kedi ara", "Gönder'e tıkla"), and "Safari'yi aç" is in `apps`.
     private static let turkishCommands: CommandWords = {
         let each = CommandWords.each
         // "Kaydır", "sayfayı kaydır", "ekranı kaydır".
@@ -290,10 +290,52 @@ extension Language {
             "press left": keys(["sol ok", "sol"], ["sol oka"]),
             "press right": keys(["sağ ok", "sağ"], ["sağ oka"]),
         ]
+        // "Gönder'e tıkla", "Gönder butonuna tıkla". A plain word takes the
+        // ending without a mark ("ana sayfaya tıkla"): the model reads that.
+        let controls = ["butonuna", "düğmesine", "tuşuna", "bağlantısına", "linkine", "sekmesine", "seçeneğine", "menüsüne", "yazısına", "simgesine"]
+        let click = apostrophes(["e", "a", "ye", "ya"]).map { $0 + " tıkla" } + each(controls.filter { $0 != "tuşuna" }, ["tıkla", "bas"]).map { " " + $0 }
+            + [" tuşuna tıkla"]
+        let search = ["ara", "arat", "arar mısın", "aratır mısın", "araması yap"]
+        let ends: [String: [String]] = [
+            "click": click,
+            "type": [" yaz", " yazar mısın", " yazıver"],
+            "search for": search.map { " " + $0 } + [" için arama yap"],
+            "find": [" bul"],
+            "press": [" tuşuna bas"],
+            // "X'e git" is a site as often as an app, and English reads both.
+            "go to": apostrophes(["e", "a", "ye", "ya"]).map { $0 + " git" } + [" sitesine git", " adresine git", " sayfasına git", " sitesini aç"],
+            "where is": [" nerede", " nerde", " butonu nerede", " düğmesi nerede", " nerede göster", " nerede olduğunu göster"],
+            "point at": [" butonunu göster", " düğmesini göster", " bağlantısını göster", " simgesini göster"],
+        ]
+        func places(_ names: [String], _ endings: [String]) -> [String] {
+            names.flatMap { name in (apostrophes(endings) + endings).map { name + $0 } }
+        }
         return CommandWords(
             openings: ["lütfen", "hey skyfall", "şimdi"],
             endings: ["lütfen", "şimdi", "hemen", "teşekkürler", "sağ ol", "bakalım"],
-            whole: whole, starts: [:]
+            whole: whole, starts: [:],
+            // "YouTube'da kedi ara", "bu sayfada fatura bul".
+            around: [
+                (english: (start: "find", end: "on this page"), starts: ["bu sayfada", "sayfada"], ends: ["ara", "bul"]),
+                (english: (start: "search for", end: "on google"), starts: places(["google"], ["da"]) + ["internette", "internetten"], ends: search),
+                (english: (start: "search for", end: "on youtube"), starts: places(["youtube"], ["da", "de"]), ends: search),
+                (english: (start: "search for", end: "on wikipedia"), starts: places(["wikipedia", "vikipedi"], ["da", "de"]), ends: search),
+                (english: (start: "search for", end: "on github"), starts: places(["github"], ["da", "ta"]), ends: search),
+            ],
+            // "Arama kutusuna kedi yaz" names a field, "bir mesaj yaz" asks to
+            // write one, and "adımı yaz" is no text to type.
+            fields: [
+                "kutusuna", "kutucuğuna", "alanına", "çubuğuna", "satırına", "buraya", "şuraya", "oraya", "bunu", "şunu", "bir", "şey", "şeyi",
+                "bana", "ona", "mesaj", "mesajı", "ileti", "e-posta", "eposta", "mail", "yanıt", "cevap", "yorum", "not", "adımı", "ismimi",
+                "şifremi", "parolamı", "adresimi", "numaramı",
+            ],
+            joiners: ["ve", "sonra", "ardından"],
+            ends: ends,
+            nameEndings: apostrophes([
+                "yi", "yı", "yu", "yü", "i", "ı", "u", "ü", "ni", "nı", "nu", "nü", "e", "a", "ye", "ya", "ne", "na", "de", "da", "te", "ta",
+                "den", "dan", "ten", "tan", "in", "ın", "un", "ün", "nin", "nın", "nun", "nün", "le", "la", "yle", "yla",
+            ]),
+            lastVerbs: ["aç", "kapat", "geç", "dön", "çık"]
         )
     }()
 }
