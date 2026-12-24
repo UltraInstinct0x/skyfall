@@ -1555,8 +1555,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bar.typing = typing.takesStatusLine(snapshot)
         bar.onType = { [weak self] in self?.typeFromBar() }
         let mode = settings.presentation
+        // A message outside a request, such as why "all apps" was refused, is
+        // text to read: the orb alone would not say it.
+        let hasNotice = snapshot.statusText != nil && !snapshot.noticesHidden
+            && snapshot.noticeAt.map { Date().timeIntervalSince($0) < 4 } == true
         let needsControls = bar.typing || snapshot.confirming || snapshot.paused || snapshot.statusIsError
-            || snapshot.permission != nil || (snapshot.isActive() && snapshot.proposedAction?.kind == .ask)
+            || snapshot.permission != nil || (snapshot.isActive() && snapshot.proposedAction?.kind == .ask) || hasNotice
         bar.compact = mode != .classic && !needsControls
         bar.idle = settings.idleBar
         bar.wakes = settings.activation == .wakePhrase

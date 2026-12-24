@@ -94,7 +94,6 @@ final class VoiceHealth {
             snapshot.statusText = Self.missingMessage(missing, l10n: l10n)
             snapshot.statusIsError = true
             snapshot.isVoiceMissingError = true
-            snapshot.errorIsAboutVoice = true
         case .requestStarted:
             // It took the warning down: say it again if there is still no sound.
             shownWarning = nil
