@@ -152,8 +152,11 @@ final class GuidanceController {
         return true
     }
 
-    static func origin(_ screen: NSScreen) -> CGPoint {
-        CGPoint(x: screen.frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - screen.frame.maxY)
+    static func origin(_ screen: NSScreen) -> CGPoint { origin(of: screen.frame) }
+
+    /// The top-left corner of a screen's frame, counted from the top of the main screen.
+    static func origin(of frame: NSRect) -> CGPoint {
+        CGPoint(x: frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY)
     }
 
     func preview(image: NSImage? = nil) {

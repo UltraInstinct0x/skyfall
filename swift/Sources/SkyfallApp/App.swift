@@ -313,7 +313,7 @@ final class PanelController {
         if cardShown, card.snapshot.isActive() { self.card = card }
         self.targetPid = targetPid
         if var pointer {
-            pointer.guidanceOrigin = GuidanceController.origin(targetScreen)
+            pointer.guidanceOrigin = GuidanceController.origin(of: targetScreen.frame)
             pointerHost.rootView.content = pointer
         }
         relayout(hasPointer: hasPointer)
