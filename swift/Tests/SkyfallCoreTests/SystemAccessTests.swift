@@ -43,6 +43,21 @@ struct WebAccessibilityTests {
         }
     }
 
+    @Test func aBrowserBuiltOnChromiumUnderAnotherNameShowsItsPage() throws {
+        // Melon, Dia: the framework has the browser's own name.
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        let resources = app.appendingPathComponent("Contents/Frameworks/Surf.framework/Versions/C/Resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        #expect(WebAccessibility.flag(bundleId: "org.example.surf", bundleURL: app) == nil)
+        try Data().write(to: resources.appendingPathComponent("icudtl.dat"))
+        #expect(WebAccessibility.flag(bundleId: "org.example.surf", bundleURL: app) == "AXEnhancedUserInterface")
+        for (id, path) in [("surf.melon.browser", "/Applications/Melon.app"), ("company.thebrowser.dia", "/Applications/Dia.app")]
+        where FileManager.default.fileExists(atPath: path) {
+            #expect(WebAccessibility.flag(bundleId: id, bundleURL: URL(fileURLWithPath: path)) == "AXEnhancedUserInterface")
+        }
+    }
+
     @Test("The first walk waits until the page is there and complete")
     func waitsForPage() {
         var walks = [(3, false), (3, false), (10, true), (40, true), (40, true), (99, true)].makeIterator()

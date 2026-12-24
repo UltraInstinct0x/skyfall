@@ -57,6 +57,18 @@ public final class WebAccessibility: @unchecked Sendable {
     /// with: Microsoft Teams has Edge in a helper app, others have CEF.
     static let browserFrameworks = ["Microsoft Edge Framework.framework", "Chromium Embedded Framework.framework"]
 
+    /// Chromium under another name, as the browsers built on it carry it: its
+    /// framework is known by the data file every Chromium needs to start.
+    static func isChromium(framework: URL) -> Bool {
+        let files = FileManager.default
+        let versions = (try? files.contentsOfDirectory(
+            at: framework.appendingPathComponent("Versions"), includingPropertiesForKeys: nil
+        )) ?? []
+        return ([framework] + versions).contains {
+            files.fileExists(atPath: $0.appendingPathComponent("Resources/icudtl.dat").path)
+        }
+    }
+
     /// The bundles inside an app that hold such a browser: the app itself
     /// or the helper apps in Contents/Helpers.
     static func embeddedBrowsers(in app: URL) -> [URL] {
@@ -65,9 +77,12 @@ public final class WebAccessibility: @unchecked Sendable {
             at: app.appendingPathComponent("Contents/Helpers"), includingPropertiesForKeys: nil
         )) ?? []
         return ([app] + helpers.filter { $0.pathExtension == "app" }).filter { bundle in
-            browserFrameworks.contains {
-                files.fileExists(atPath: bundle.appendingPathComponent("Contents/Frameworks/" + $0).path)
+            let frameworks = bundle.appendingPathComponent("Contents/Frameworks")
+            if browserFrameworks.contains(where: { files.fileExists(atPath: frameworks.appendingPathComponent($0).path) }) {
+                return true
             }
+            let inside = (try? files.contentsOfDirectory(at: frameworks, includingPropertiesForKeys: nil)) ?? []
+            return inside.contains { $0.pathExtension == "framework" && isChromium(framework: $0) }
         }
     }
 
