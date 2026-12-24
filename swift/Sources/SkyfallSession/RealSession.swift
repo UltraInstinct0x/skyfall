@@ -1616,6 +1616,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         followUp: FollowUpContext? = nil, timings: inout Timings,
         publish: ((Decision) -> Void)? = nil, answerProgress: ReplyProgress? = nil
     ) async throws -> Decision {
+        // A name the recognizer got a letter wrong in, put right from the screen.
+        let task = heardOnScreen(task, elements)
+        // "Right click on the video" is found the way "click on the video"
+        // is; the click that comes of it is made with the right button.
+        if let target = secondaryClickTarget(task) {
+            var found = try await decide(
+                "click " + target, elements: elements, frontApp: frontApp, pid: pid, noVision: noVision,
+                followUp: followUp, timings: &timings, answerProgress: answerProgress
+            )
+            switch found.actions.first {
+            case .click(let element, _, _)? where element.menu == nil: found.secondary = true
+            case .clickPoint?: found.secondary = true
+            default: break
+            }
+            if found.secondary {
+                found.task = task
+                found.continues = false
+            }
+            publish?(found)
+            return found
+        }
         let started = DispatchTime.now()
         let screen = screenCandidates(elements, task: task)
         var args = actArgs(task, noVision: noVision, overflow: screen.overflow, followUp: followUp)
@@ -2811,7 +2832,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.actionCount = 0
                 $0.currentTaskText = active.goal
                 $0.continuationText = continuationRemainder(decision)
-                $0.screenFollowUp = decision.stage != .rule || decision.isFirstPart
+                // A right click ends with the menu open: what to choose in it is the next request.
+                $0.screenFollowUp = (decision.stage != .rule || decision.isFirstPart) && !decision.secondary
                 $0.performedSummaries = active.choice?.history ?? []
                 $0.lastActionSignature = nil
                 $0.lastAction = nil
@@ -4037,6 +4059,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if let refusal = protectedInputRefusal(action, pid: pid) {
             return LivePostResult(ok: false, message: refusal)
         }
+        // With the right button: no AX press, which is the left one.
+        let secondary = active.withLock { $0.decision?.secondary == true && $0.planIndex == 0 }
         switch action {
         case .click(let command, _, _) where command.menu != nil:
             let chosen = menuChooser.map { $0(command) } ?? AXActions.choose(command)
@@ -4055,7 +4079,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
-                if AXActions.press(element, pid: pid_t(pid)) {
+                if !secondary, AXActions.press(element, pid: pid_t(pid)) {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
@@ -4063,8 +4087,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
             if let refusal = coveredRefusal(point, pid: pid, element: element, agent: active.agent) { return refusal }
-            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
-            return LivePostResult(ok: true, message: "clicked")
+            guard input.click(at: point, atOnce: independent, secondary: secondary, while: goesOn) else { return .interrupted }
+            return LivePostResult(ok: true, message: secondary ? "right-clicked" : "clicked")
         case .clickPoint(let x, let y, let target):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
@@ -4076,7 +4100,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 if let image = active.withLock({ $0.imageTarget }), !image.stillAtCenter(pid: pid) {
                     return Self.outOfView
                 }
-                if AXActions.press(at: point, pid: pid_t(pid), label: target) {
+                if !secondary, AXActions.press(at: point, pid: pid_t(pid), label: target) {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
@@ -4086,8 +4110,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if let image = active.withLock({ $0.imageTarget }), !image.stillAtCenter(pid: pid) {
                 return Self.outOfView
             }
-            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
-            return LivePostResult(ok: true, message: "clicked")
+            guard input.click(at: point, atOnce: independent, secondary: secondary, while: goesOn) else { return .interrupted }
+            return LivePostResult(ok: true, message: secondary ? "right-clicked" : "clicked")
         case .press(let combo):
             input.press(combo)
             return LivePostResult(ok: true, message: "pressed")

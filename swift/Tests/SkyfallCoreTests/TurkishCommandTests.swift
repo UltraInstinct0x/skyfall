@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test("The verb comes last, and what stands before it is the name or the text", arguments: [
-        ("Home butonuna tıkla", "click Home"), ("Home butonuna bas", "click Home"), ("Gönder'e tıkla", "click Gönder"),
+        ("Home butonuna tıkla", "click Home"), ("Home butonuna bas", "click Home"), ("Gönder'e tıkla", "click Gönder"), ("Gönder'e sağ tıkla", "right click Gönder"), ("Kaydet butonuna sağ tıkla", "right click Kaydet"),
         ("Ayarlar’a tıkla.", "click Ayarlar"), ("Eklentiler sekmesine tıkla lütfen", "click Eklentiler"),
         ("merhaba yaz", "type merhaba"), ("Merhaba Dünya yaz.", "type Merhaba Dünya"), ("İyi günler yazar mısın?", "type İyi günler"),
         ("kedi ara", "search for kedi"), ("kedi videoları arar mısın", "search for kedi videoları"), ("tuz ve biber ara", "search for tuz ve biber"),

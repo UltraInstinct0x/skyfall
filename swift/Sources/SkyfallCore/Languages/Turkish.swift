@@ -298,6 +298,9 @@ extension Language {
         let search = ["ara", "arat", "arar mısın", "aratır mısın", "araması yap"]
         let ends: [String: [String]] = [
             "click": click,
+            // "Videoya sağ tıkla", "Gönder'e sağ tıkla".
+            "right click": apostrophes(["e", "a", "ye", "ya"]).map { $0 + " sağ tıkla" } + [" sağ tıkla"]
+                + each(controls.filter { $0 != "tuşuna" }, ["sağ tıkla"]).map { " " + $0 },
             "type": [" yaz", " yazar mısın", " yazıver"],
             "search for": search.map { " " + $0 } + [" için arama yap"],
             "find": [" bul"],

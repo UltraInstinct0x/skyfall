@@ -124,6 +124,9 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// The click is one with the right button: it opens the menu of the
+    /// control, and the request is done with that.
+    public var secondary: Bool = false
 
     public init(
         task: String = "", stage: Stage = .rule, element: Element? = nil,
@@ -658,6 +661,24 @@ let LEADING_VERBS = [
     "check",
 ]
 let STOP_WORDS: Set<String> = ["the", "a", "an", "my", "button", "link", "field", "tab"]
+
+/// What "right click on the video" is to be clicked on: "the video". nil for
+/// any other request, and for one that names nothing.
+public func secondaryClickTarget(_ task: String) -> String? {
+    let words = task.split { $0 == " " || $0 == "-" }.map(String.init)
+    let plain = words.map { $0.lowercasedPlain.trimmingCharacters(in: .punctuationCharacters) }
+    var taken = 0
+    if plain.count >= 2, ["right", "secondary", "control", "ctrl"].contains(plain[0]), plain[1] == "click" {
+        taken = 2
+    } else if plain.count >= 3, plain[0] == "context", plain[1] == "menu", ["of", "for", "on"].contains(plain[2]) {
+        taken = 2
+    } else {
+        return nil
+    }
+    if taken < plain.count, ["on", "of", "for", "at"].contains(plain[taken]) { taken += 1 }
+    let target = words.dropFirst(taken).joined(separator: " ")
+    return target.trimmingCharacters(in: .punctuationCharacters).isEmpty ? nil : target
+}
 
 /// First quoted string in the task (`"..."`, `'...'`, or curly quotes).
 public func quotedString(_ task: String) -> String? {
@@ -1376,7 +1397,7 @@ func treeTextAnswer(
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
     prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
+    prompt += "Answer in at most 40 words of plain text\(answerLanguageClause()). Nothing else.\n"
     prompt += "<turn|>\n"
     let started = DispatchTime.now()
     let first = FirstTextClock()
@@ -2252,4 +2273,13 @@ func finish(
     }
     decision.timings.totalMs = elapsedMsPublic(totalStarted)
     return decision
+}
+/// ", in Turkish" when the one language chosen in Settings › Voice is not
+/// English: the model answers in English otherwise, and the voice chosen
+/// for that language would read it.
+func answerLanguageClause(_ language: String? = UserDefaults.standard.string(forKey: "skyfall.speechLanguage")) -> String {
+    guard let code = language.flatMap({ Locale(identifier: $0).language.languageCode?.identifier }), code != "en",
+          let name = Locale(identifier: "en").localizedString(forLanguageCode: code)
+    else { return "" }
+    return ", in \(name)"
 }

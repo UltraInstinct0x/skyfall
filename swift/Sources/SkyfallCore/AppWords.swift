@@ -335,6 +335,32 @@ func heardAs(_ a: String, _ b: String) -> Bool {
     return editDistance(a, b) <= (min(a.count, b.count) >= 6 ? 2 : 1)
 }
 
+/// The request with a word the recognizer got a letter wrong in put right
+/// from the screen: "click on the Devon tab" is "click on the devin tab"
+/// where a control is called Devin and none is called Devon. Only a word
+/// that names something is looked at: one no control carries, no verb and
+/// no word of the language, with exactly one near-miss on the screen. Text
+/// to type or to search for is left as it was said.
+public func heardOnScreen(_ task: String, _ elements: [Element]) -> String {
+    let tokens = appTokens(task)
+    guard tokens.count >= 2, !mayTargetTextField(tokens.first) else { return task }
+    var onScreen = Set<String>()
+    for element in elements where element.role != "AXMenuBarItem" && element.role != "AXMenuBar" {
+        onScreen.formUnion(appTokens(element.label))
+    }
+    let skipped = FOLLOW_UP_STOPWORDS.union(STOP_WORDS).union(LEADING_VERBS)
+        .union(["right", "double", "show", "where", "point", "scroll", "close", "video", "stream", "icon", "window"])
+    var fixed = task
+    for word in Set(tokens.dropFirst()) where !skipped.contains(word) && !onScreen.contains(word) {
+        let near = onScreen.filter { heardAs(word, $0) }
+        guard near.count == 1, let meant = near.first,
+            let range = fixed.range(of: word, options: [.caseInsensitive])
+        else { continue }
+        fixed.replaceSubrange(range, with: meant)
+    }
+    return fixed
+}
+
 /// What a follow-up reference points at, scored: the affordance button the
 /// leading verb names (200), a label the heard action word names (200), the
 /// recorded decision's target (90), or a content word of the request in a

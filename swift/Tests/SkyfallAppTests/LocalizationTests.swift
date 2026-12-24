@@ -250,9 +250,14 @@ struct LocalizationTests {
     }
 
     @MainActor @Test func repliesAreSpokenInEnglish() {
-        #expect(AppDelegate.spokenDisplay.l10n == .english)
+        // With the language Skyfall starts with, not the one chosen on this Mac.
+        let suite = "skyfall.tests.spoken.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let display = SessionDisplay(ReplyVoices.spokenL10n(VoiceSettings(defaults: defaults)))
+        #expect(display.l10n == .english)
         let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: "Safari")
-        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action) == "Done — opened Safari")
+        #expect(display.spokenConfirmation(action) == "Done — opened Safari")
     }
 
     @Test func languagePrecedenceAndScript() {

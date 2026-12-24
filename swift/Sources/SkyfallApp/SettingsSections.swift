@@ -302,9 +302,12 @@ struct MicrophoneRows: View {
 
 struct SpeechLanguageRow: View {
     @Environment(\.l10n) private var l10n
-    let engine: VoiceEngineKind
+    /// Parakeet does not hear every language: choosing one it does not
+    /// know moves to Apple's recognizer, and going back to Parakeet moves
+    /// the language to English.
+    @Binding var engine: VoiceEngineKind
     let onChange: () -> Void
-    @State private var chosen = VoiceSettings().speechLanguage
+    @AppStorage(VoiceSettings.speechLanguageKey) private var chosen = VoiceSettings.defaultSpeechLanguage
     @State private var languages: [String] = []
 
     var body: some View {
@@ -312,13 +315,16 @@ struct SpeechLanguageRow: View {
             ForEach(choices, id: \.self) { Text(Self.name($0, l10n: l10n)).tag($0) }
         } label: {
             Text(l10n.string("voice.language", table: .settings))
-            Text(engine == .appleSpeechAnalyzer
-                 ? l10n.string("voice.language.detail", table: .settings)
-                 : l10n.string("voice.language.apple", table: .settings))
+            Text(l10n.string("voice.language.detail", table: .settings))
         }
         .pickerStyle(.menu)
-        .disabled(engine != .appleSpeechAnalyzer)
         .task { languages = await AppleSpeechEngine.supportedLanguages() }
+        .onChange(of: engine) {
+            guard engine == .parakeet, !VoiceSettings.parakeetLanguages.contains(VoiceSettings().languageCode)
+            else { return }
+            chosen = VoiceSettings.defaultSpeechLanguage
+            onChange()
+        }
     }
 
     /// The chosen one is there before the list has loaded.
@@ -335,7 +341,9 @@ struct SpeechLanguageRow: View {
     private func change(_ language: String) {
         guard language != chosen else { return }
         chosen = language
-        VoiceSettings().speechLanguage = language
+        if engine == .parakeet, !VoiceSettings.parakeetLanguages.contains(VoiceSettings().languageCode) {
+            engine = .appleSpeechAnalyzer
+        }
         onChange()
     }
 }
@@ -443,29 +451,34 @@ enum ReplyVoices {
     }
 
     /// App names and version numbers often appear inside Chinese replies.
-    static func language(of text: String) -> String {
+    /// Any other text is read in the one language chosen in Settings, so
+    /// one voice says everything: a script tells Chinese apart, nothing
+    /// tells Turkish from English that surely.
+    static func language(of text: String, spoken: String = "en") -> String {
         var han = 0, letters = 0
         for scalar in text.unicodeScalars where scalar.properties.isAlphabetic {
             if scalar.properties.isIdeographic { han += 1 }
             letters += 1
         }
         if han > 0 && han * 5 >= letters { return "zh" }
-        return isTurkish(text) ? "tr" : "en"
+        return spoken == "zh" ? "en" : spoken
     }
 
-    /// Turkish is written in Latin letters, so its own letters and its
-    /// commonest words tell it from English.
-    static func isTurkish(_ text: String) -> Bool {
-        if text.unicodeScalars.contains(where: { "çğışöüÇĞİŞÖÜ".unicodeScalars.contains($0) }) { return true }
-        let words = Set(text.lowercased().split { !$0.isLetter }.map(String.init))
-        return !words.isDisjoint(with: ["ve", "bir", "bu", "evet", "tamam", "bitti", "ile", "yok"])
+    static let kokoroLanguages: Set<String> = ["en", "zh"]
+
+    /// The words Skyfall says, in the one language chosen in Settings ›
+    /// Voice when Skyfall has them in it, otherwise in English.
+    static func spokenL10n(_ settings: VoiceSettings) -> L10n {
+        UILanguage.parse(settings.speechLanguage).map { L10n(language: $0) } ?? .english
     }
 
     static func locale(for language: String) -> String {
         switch language {
-        case "zh": "zh-CN"
-        case "tr": "tr-TR"
-        default: "en-US"
+        case "zh": return "zh-CN"
+        case "en": return "en-US"
+        default:
+            let chosen = VoiceSettings().speechLanguage
+            return chosen.hasPrefix(language) ? chosen : language
         }
     }
 
@@ -506,13 +519,8 @@ enum ReplyVoices {
         for text: String, settings: VoiceSettings,
         lookup: (String) -> Voice?, automatic: (String) -> Voice?
     ) -> Voice? {
-        let code = language(of: text)
-        let saved = switch code {
-        case "zh": settings.chineseReplyVoice
-        case "tr": settings.turkishReplyVoice
-        default: settings.englishReplyVoice
-        }
-        return saved.flatMap(lookup) ?? automatic(code)
+        let code = language(of: text, spoken: settings.languageCode)
+        return settings.replyVoice(for: code).flatMap(lookup) ?? automatic(code)
     }
 
     static func systemVoice(for text: String, settings: VoiceSettings) -> AVSpeechSynthesisVoice? {
@@ -570,36 +578,39 @@ struct ReplyVoiceRows: View {
     let showModels: () -> Void
     @State private var engine = VoiceSettings().replyEngine
     @State private var speaker = VoiceSettings().kokoroSpeakerId
-    @State private var voice = VoiceSettings().englishReplyVoice
-    @State private var chinese = VoiceSettings().chineseReplyVoice
-    @State private var turkish = VoiceSettings().turkishReplyVoice
+    /// The language chosen above: its voices are the only ones offered.
+    @AppStorage(VoiceSettings.speechLanguageKey) private var speechLanguage = VoiceSettings.defaultSpeechLanguage
+    @State private var voice = VoiceSettings().replyVoice(for: VoiceSettings().languageCode)
     @State private var speed = VoiceSettings().replySpeed
     @State private var voices = AVSpeechSynthesisVoice.speechVoices()
 
     var body: some View {
         Group {
-            let available = engine == .system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
-            Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
-                Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
-                Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
+            let code = VoiceSettings().languageCode
+            // Kokoro speaks Chinese and English.
+            let neural = ReplyVoices.kokoroLanguages.contains(code)
+            let system = engine == .system || !neural
+            let available = system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
+            if neural {
+                Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
+                    Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
+                    Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
+                }
+                .pickerStyle(.menu)
+                .onChange(of: engine) {
+                    VoiceSettings().replyEngine = engine
+                    engineChanged()
+                }
             }
-            .pickerStyle(.menu)
-            .onChange(of: engine) {
-                VoiceSettings().replyEngine = engine
-                engineChanged()
-            }
-            if engine == .system {
+            if system {
                 let menu = ReplyVoices.choices(
-                    voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice, chinese, turkish]
+                    voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice], languages: [code]
                 ) { id in
                     AVSpeechSynthesisVoice(identifier: id).map { ReplyVoices.choice($0, l10n: l10n) }
-                }
-                voicePicker("reply.english", choices: menu, selection: $voice)
-                    .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
-                voicePicker("reply.chinese", choices: menu, selection: $chinese)
-                    .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
-                voicePicker("reply.turkish", choices: menu, selection: $turkish)
-                    .onChange(of: turkish) { VoiceSettings().turkishReplyVoice = turkish }
+                }.filter { $0.code == code || $0.id == voice }
+                voicePicker("reply.voice", choices: menu, selection: $voice)
+                    .onChange(of: voice) { VoiceSettings().setReplyVoice(voice, for: VoiceSettings().languageCode) }
+                    .onChange(of: speechLanguage) { voice = VoiceSettings().replyVoice(for: VoiceSettings().languageCode) }
             } else if available {
                 Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
                     ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
@@ -631,11 +642,8 @@ struct ReplyVoiceRows: View {
             }
             if available {
                 LabeledContent(l10n.string("reply.try", table: .settings)) {
-                    Button(l10n.string("reply.preview", table: .settings)) { preview(.english) }
-                        .accessibilityLabel(l10n.string("reply.preview.english.label", table: .settings))
-                    Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(.chinese) }
-                    Button(l10n.string("reply.preview.turkish", table: .settings)) {
-                        preview(L10n(language: UILanguage(rawValue: "tr")))
+                    Button(l10n.string("reply.preview", table: .settings)) {
+                        preview(ReplyVoices.spokenL10n(VoiceSettings()))
                     }
                 }
             }
@@ -656,7 +664,7 @@ struct ReplyVoiceRows: View {
             }
         } label: {
             Text(l10n.string(key, table: .settings))
-            if key == "reply.chinese" { Text(l10n.string("reply.more", table: .settings)) }
+            Text(l10n.string("reply.more", table: .settings))
         }
         .pickerStyle(.menu)
     }

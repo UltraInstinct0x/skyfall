@@ -719,7 +719,7 @@ private struct SettingsPane: View {
                 ))
             }
             .pickerStyle(.menu)
-            SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
+            SpeechLanguageRow(engine: $voiceEngine, onChange: onSpeechLanguageChange)
         }
         Section(l10n.string("voice.replies", table: .settings)) {
             Toggle(isOn: $speakReplies) {

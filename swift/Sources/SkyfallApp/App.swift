@@ -1397,18 +1397,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Keep generated confirmations independent of the interface language,
-    /// except where there is a voice that reads it: Turkish, with a Turkish
-    /// interface or with Turkish as the language spoken to Skyfall.
-    /// Answers retain their original text.
-    static var spokenDisplay: SessionDisplay { SessionDisplay(spokenL10n()) }
-
-    static func spokenL10n(interface: L10n = L10n.resolved(), settings: VoiceSettings = VoiceSettings()) -> L10n {
-        let turkish = UILanguage(rawValue: "tr")
-        guard UILanguage.available.contains(turkish) else { return .english }
-        let spoken = settings.engine == .appleSpeechAnalyzer && settings.speechLanguage.hasPrefix("tr")
-        return interface.language == turkish || spoken ? L10n(language: turkish) : .english
-    }
+    /// Generated confirmations, questions and reasons are said in the one
+    /// language chosen in Settings › Voice, whatever the interface is in:
+    /// it is the language Skyfall hears, and the voice is chosen for it.
+    static var spokenDisplay: SessionDisplay { SessionDisplay(ReplyVoices.spokenL10n(VoiceSettings())) }
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.

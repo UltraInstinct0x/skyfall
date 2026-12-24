@@ -51,7 +51,6 @@ public struct VoiceSettings {
     public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
     public static let englishReplyVoiceKey = "skyfall.englishReplyVoice"
     public static let chineseReplyVoiceKey = "skyfall.chineseReplyVoice"
-    public static let turkishReplyVoiceKey = "skyfall.turkishReplyVoice"
     public static let replyVoiceKey = "skyfall.replyVoice"
     public static let replySpeedKey = "skyfall.replySpeed"
 
@@ -192,8 +191,37 @@ public struct VoiceSettings {
     /// Absent is Automatic: the voice chosen before there was one for
     /// Turkish reads another language.
     public var turkishReplyVoice: String? {
-        get { defaults.string(forKey: Self.turkishReplyVoiceKey).flatMap { $0.isEmpty ? nil : $0 } }
-        nonmutating set { defaults.set(newValue ?? "", forKey: Self.turkishReplyVoiceKey) }
+        get { replyVoice(for: "tr") }
+        nonmutating set { setReplyVoice(newValue, for: "tr") }
+    }
+
+    /// The one language of Skyfall: what it hears, what it says and what the
+    /// model answers in. "tr" for "tr-TR".
+    public var languageCode: String {
+        Locale(identifier: speechLanguage).language.languageCode?.identifier ?? "en"
+    }
+
+    /// The languages Parakeet hears. Any other needs Apple's recognizer.
+    public static let parakeetLanguages: Set<String> = [
+        "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it",
+        "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
+    ]
+
+    /// The voice chosen for a language; nil is Automatic.
+    public func replyVoice(for code: String) -> String? {
+        switch code {
+        case "en": englishReplyVoice
+        case "zh": chineseReplyVoice
+        default: defaults.string(forKey: Self.replyVoiceKey + "." + code).flatMap { $0.isEmpty ? nil : $0 }
+        }
+    }
+
+    public func setReplyVoice(_ voice: String?, for code: String) {
+        switch code {
+        case "en": englishReplyVoice = voice
+        case "zh": chineseReplyVoice = voice
+        default: defaults.set(voice ?? "", forKey: Self.replyVoiceKey + "." + code)
+        }
     }
 
     /// The original preference stays intact when either picker changes.
