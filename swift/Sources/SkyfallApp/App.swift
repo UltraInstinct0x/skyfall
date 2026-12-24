@@ -1123,7 +1123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onPreviewVoice = { [weak self] language in self?.previewReplyVoice(in: language) }
         settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
@@ -1412,10 +1412,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice(chinese: Bool) {
+    private func previewReplyVoice(in language: L10n) {
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
+        replySpeaker.speak(language.string("voice.preview", table: .app))
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {

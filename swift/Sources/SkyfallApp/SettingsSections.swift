@@ -565,7 +565,7 @@ struct ConfirmationRow: View {
 struct ReplyVoiceRows: View {
     @Environment(\.l10n) private var l10n
     let speaks: Bool
-    let preview: (Bool) -> Void
+    let preview: (L10n) -> Void
     let engineChanged: () -> Void
     let showModels: () -> Void
     @State private var engine = VoiceSettings().replyEngine
@@ -631,9 +631,12 @@ struct ReplyVoiceRows: View {
             }
             if available {
                 LabeledContent(l10n.string("reply.try", table: .settings)) {
-                    Button(l10n.string("reply.preview", table: .settings)) { preview(false) }
+                    Button(l10n.string("reply.preview", table: .settings)) { preview(.english) }
                         .accessibilityLabel(l10n.string("reply.preview.english.label", table: .settings))
-                    Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(true) }
+                    Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(.chinese) }
+                    Button(l10n.string("reply.preview.turkish", table: .settings)) {
+                        preview(L10n(language: UILanguage(rawValue: "tr")))
+                    }
                 }
             }
         }

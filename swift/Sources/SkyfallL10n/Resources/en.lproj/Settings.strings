@@ -207,6 +207,7 @@
 "reply.preview" = "Preview";
 "reply.preview.chinese" = "Preview Chinese";
 "reply.preview.english.label" = "Preview English";
+"reply.preview.turkish" = "Preview Turkish";
 "reply.slow" = "Slow";
 "reply.speaker" = "Kokoro voice";
 "reply.speaker.chinese" = "Chinese · %@";

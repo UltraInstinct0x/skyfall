@@ -61,7 +61,8 @@ final class ReplySpeaker: ReplySpeaking {
             self.engine = engine
             start(neural(engine), text: trimmed)
         } else {
-            engine = nil
+            // A Turkish reply in between leaves Kokoro loaded.
+            if settings.replyEngine != .kokoro { engine = nil }
             start(system(), text: trimmed)
         }
     }

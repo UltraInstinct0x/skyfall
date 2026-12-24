@@ -207,6 +207,7 @@
 "reply.preview" = "Önizle";
 "reply.preview.chinese" = "Çinceyi dinle";
 "reply.preview.english.label" = "İngilizceyi dinle";
+"reply.preview.turkish" = "Türkçeyi dinle";
 "reply.slow" = "Yavaş";
 "reply.speaker" = "Kokoro sesi";
 "reply.speaker.chinese" = "Çince · %@";

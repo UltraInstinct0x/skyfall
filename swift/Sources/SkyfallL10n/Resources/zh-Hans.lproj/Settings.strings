@@ -207,6 +207,7 @@
 "reply.preview" = "预览";
 "reply.preview.chinese" = "预览中文";
 "reply.preview.english.label" = "预览英文";
+"reply.preview.turkish" = "试听土耳其语";
 "reply.slow" = "慢";
 "reply.speaker" = "Kokoro 声音";
 "reply.speaker.chinese" = "中文 · %@";

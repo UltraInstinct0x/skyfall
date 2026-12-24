@@ -208,7 +208,7 @@ final class SettingsController {
     var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
-    var onPreviewVoice: ((Bool) -> Void)?
+    var onPreviewVoice: ((L10n) -> Void)?
     var onReplyEngineChange: (() -> Void)?
     var onMicrophoneAllowed: (() -> Void)?
     var onOpenHistory: (() -> Void)?
@@ -463,7 +463,7 @@ private struct SettingsPane: View {
     let isOnScreen: () -> Bool
     let onInputDeviceChange: () -> Void
     let onSpeechLanguageChange: () -> Void
-    let onPreviewVoice: (Bool) -> Void
+    let onPreviewVoice: (L10n) -> Void
     let onReplyEngineChange: () -> Void
     let showModels: () -> Void
     let onMicrophoneAllowed: () -> Void
