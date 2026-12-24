@@ -20,6 +20,9 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
         // Replaces the installed app: exact, so a new version is read first.
         .package(url: "https://github.com/mxcl/AppUpdater", exact: "4.2.2"),
+        // Nemotron speech recognition on the Neural Engine. Speech recognition
+        // only: no text-to-speech, no speaker separation.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8", traits: []),
     ],
     targets: [
         .target(name: "SkyfallLiteRT"),
@@ -69,7 +72,10 @@ let package = Package(
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
-        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
+        .target(name: "SkyfallSession", dependencies: [
+            "SkyfallCore", "SkyfallVoice",
+            .product(name: "FluidAudio", package: "FluidAudio"),
+        ]),
         .executableTarget(name: "SkyfallApp", dependencies: [
             "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
             .product(name: "AppUpdater", package: "AppUpdater"),

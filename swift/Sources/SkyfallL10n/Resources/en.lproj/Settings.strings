@@ -139,6 +139,8 @@
 "voice.apple.detail" = "Best at the names of your apps · on this Mac, no extra model";
 "voice.engine" = "Speech engine";
 "voice.input" = "Voice input";
+"voice.nemotron" = "Nemotron 3.5 Streaming 0.6B";
+"voice.nemotron.detail" = "Many languages, also mixed in one sentence · on the Neural Engine, needs a download";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Recommended · best at general commands, needs a download";
 "voice.replies" = "Replies";

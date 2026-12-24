@@ -139,6 +139,8 @@
 "voice.apple.detail" = "Najlepiej zna nazwy Twoich aplikacji · na tym Macu, bez dodatkowego modelu";
 "voice.engine" = "Rozpoznawanie mowy";
 "voice.input" = "Sterowanie głosem";
+"voice.nemotron" = "Nemotron 3.5 Streaming 0.6B";
+"voice.nemotron.detail" = "Wiele języków, także pomieszanych w jednym zdaniu · na Neural Engine, wymaga pobrania";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Zalecane · najlepsze do ogólnych poleceń, wymaga pobrania";
 "voice.replies" = "Odpowiedzi";
