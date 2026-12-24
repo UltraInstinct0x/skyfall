@@ -1180,7 +1180,7 @@ public let TYPING_VERB_PREFIXES = ["type ", "write ", "enter ", "fill in ", "fil
 /// A search request ("search for an iPhone", "look up flights"): typed into
 /// the page's own search box when there is one, then submitted.
 public func isSearchRequest(_ task: String) -> Bool {
-    let lowered = task.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let lowered = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
     return lowered.hasPrefix("search for ") || lowered.hasPrefix("look up ")
 }
 
@@ -1239,7 +1239,7 @@ public func isFieldMention(_ phrase: String) -> Bool {
 /// text.
 public func typingPayload(_ task: String) -> String? {
     if let quoted = quotedString(task), !quoted.isEmpty { return quoted }
-    let trimmed = task.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines))
     let lowered = trimmed.lowercased()
     for prefix in TYPING_VERB_PREFIXES {
         guard lowered.hasPrefix(prefix) else { continue }
@@ -1316,8 +1316,10 @@ public func shortcutCandidates(keymap: Keymap, frontApp: FrontAppInfo?) -> [Shor
 /// The tree-text answer route accepts tree text below this many characters of
 /// labels, and the route fails rather than falling back to a live capture.
 public let TREE_ANSWER_MIN_CHARS = 120
-/// Answer conversations cap here: about 60 words of plain text.
-public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 96
+/// Answer conversations cap here: about 40 words of plain text. The model was
+/// tuned with "at most 60 words"; asking for 40 gave shorter answers, and no
+/// new mistakes, on the screens compared for #29.
+public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
 
 /// When the first text of a reply arrived; it does so on the model's thread.
 private final class FirstTextClock: @unchecked Sendable {
@@ -1345,7 +1347,7 @@ func treeTextAnswer(
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
     prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 60 words of plain text. Nothing else.\n"
+    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
     prompt += "<turn|>\n"
     let started = DispatchTime.now()
     let first = FirstTextClock()
@@ -1701,6 +1703,13 @@ private func decideStages(
                 fallback.note = note
                 fallback.route = route?.rawValue
                 return finish(fallback, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            }
+            if asksForWords(args.task) {
+                return try routeTurn(
+                    .answer, activeModel, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
