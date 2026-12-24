@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
 - **Fix:** "Show me the Plugins button" points at the control called "Plugins" instead of
