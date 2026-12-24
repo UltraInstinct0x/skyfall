@@ -92,6 +92,8 @@ enum VoxServer {
         process.standardOutput = output
         process.standardError = output
         process.standardInput = FileHandle.nullDevice
+        // It speaks to the person: it comes before work in the background.
+        process.qualityOfService = .userInteractive
         try process.run()
     }
 }
@@ -166,6 +168,46 @@ private final class VoxStream: @unchecked Sendable {
     }
 }
 
+/// When to start playing sound that is still being made.
+///
+/// On a quiet Mac the sound is made twice as fast as it plays, and it starts
+/// with the first piece. On a busy one it can come slower than it plays:
+/// started at once, it would stop and go. So the start waits until what has
+/// come, together with what will come meanwhile, lasts to the end.
+struct VoxPacing {
+    /// What a character of text lasts when spoken, in seconds.
+    static let secondsPerCharacter = 0.058
+    /// The least that is kept ahead, against a single late piece.
+    static let margin = 0.12
+
+    let expected: Double
+    private(set) var received = 0.0
+    private var firstAt: Double?
+    private var firstLength = 0.0
+
+    init(characters: Int) {
+        expected = Double(characters) * Self.secondsPerCharacter
+    }
+
+    /// A piece of `seconds` arrived at `now`. True when playing may begin.
+    mutating func add(seconds: Double, at now: Double) -> Bool {
+        received += seconds
+        guard let firstAt else {
+            self.firstAt = now
+            firstLength = seconds
+            // Nothing is known about the pace yet; a short reply is all here.
+            return received >= expected
+        }
+        let elapsed = now - firstAt
+        guard elapsed > 0 else { return false }
+        // Sound made per second of waiting, since the first piece.
+        let pace = (received - firstLength) / elapsed
+        let remaining = max(0, expected - received)
+        let needed = pace >= 1 ? Self.margin : remaining * (1 - pace) + Self.margin
+        return received >= needed
+    }
+}
+
 @MainActor
 final class VoxReplyPlayback: ReplyPlayback {
     private let audio = AVAudioEngine()
@@ -176,9 +218,14 @@ final class VoxReplyPlayback: ReplyPlayback {
     private var waiting = 0
     private var complete = false
     private var heard = false
+    private var pacing = VoxPacing(characters: 0)
+    /// Pieces held back until playing may begin.
+    private var held: [AVAudioPCMBuffer] = []
+    private var playing = false
 
     func play(_ text: String, settings: VoiceSettings, completion: @escaping (String?) -> Void) {
         self.completion = completion
+        pacing = VoxPacing(characters: text.count)
         let stream = VoxStream()
         self.stream = stream
         Thread.detachNewThread { [weak self] in
@@ -197,6 +244,8 @@ final class VoxReplyPlayback: ReplyPlayback {
         completion = nil
         stream?.cancel()
         stream = nil
+        held.removeAll()
+        playing = false
         if player.engine != nil { player.stop() }
         audio.stop()
     }
@@ -218,15 +267,26 @@ final class VoxReplyPlayback: ReplyPlayback {
         } catch {
             return
         }
-        waiting += 1
         heard = true
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.stream === stream else { return }
-                self.waiting -= 1
-                self.endIfDone()
+        held.append(buffer)
+        let seconds = Double(samples.count) / Double(rate)
+        if pacing.add(seconds: seconds, at: ProcessInfo.processInfo.systemUptime) || playing { begin(stream) }
+    }
+
+    /// Hands what was held back to the player, and starts it.
+    private func begin(_ stream: VoxStream) {
+        playing = true
+        for buffer in held {
+            waiting += 1
+            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.stream === stream else { return }
+                    self.waiting -= 1
+                    self.endIfDone()
+                }
             }
         }
+        held.removeAll()
         if !player.isPlaying { player.play() }
     }
 
@@ -240,6 +300,8 @@ final class VoxReplyPlayback: ReplyPlayback {
             return
         }
         complete = true
+        // All of it is here: nothing to wait for.
+        if !held.isEmpty { begin(stream) }
         endIfDone()
     }
 

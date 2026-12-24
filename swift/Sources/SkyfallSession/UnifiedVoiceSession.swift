@@ -111,14 +111,12 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
 public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     case parakeetUnavailable(String)
     case appleUnavailable(String)
-    case nemotronUnavailable(String)
     case notStarted
 
     public var description: String {
         switch self {
         case .parakeetUnavailable(let message): return message
         case .appleUnavailable(let message): return message
-        case .nemotronUnavailable(let message): return message
         case .notStarted: return "voice session not started"
         }
     }
@@ -134,12 +132,8 @@ public final class UnifiedVoiceSession {
     private let eventContinuation: AsyncStream<VoicePipelineEvent>.Continuation
     private var handler: (@MainActor (VoicePipelineEvent) -> Void)?
 
-    // Parakeet and Nemotron state: one detector, and what turns a piece of
-    // speech into text.
+    // Parakeet state (Sherpa)
     private var parakeetEngine: VoiceEngine?
-    private var nemotronEngine: NemotronEngine?
-    private var segmenter: SpeechSegmenter?
-    private var transcribe: (@Sendable ([Float]) async throws -> String)?
     private var pendingSpeech = [Float]()
     private var lastPartialMs: Double = 0
     private var lastSpeakingMs: Double = 0
@@ -217,29 +211,6 @@ public final class UnifiedVoiceSession {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
             }
             parakeetEngine = loaded
-            segmenter = loaded.segmenter
-            transcribe = { samples in
-                try await Task.detached(priority: .userInitiated) {
-                    try loaded.recognizer.transcribe(samples)
-                }.value
-            }
-
-        case .nemotron:
-            guard let modelsRoot else {
-                throw UnifiedVoiceSessionError.nemotronUnavailable("modelsRoot required for the voice detector")
-            }
-            let loaded: NemotronEngine
-            do {
-                loaded = try await NemotronEngine(
-                    modelsRoot: modelsRoot, silenceMs: silenceMs, language: VoiceSettings().speechLanguage
-                )
-            } catch {
-                throw UnifiedVoiceSessionError.nemotronUnavailable("\(error)")
-            }
-            nemotronEngine = loaded
-            segmenter = loaded.segmenter
-            let recognizer = loaded.recognizer
-            transcribe = { samples in try await recognizer.transcribe(samples) }
 
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
@@ -266,7 +237,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .nemotron:
+        case .parakeet:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -297,8 +268,8 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .nemotron:
-            segmenter?.reset()
+        case .parakeet:
+            parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
             consumersTask = nil
@@ -325,9 +296,6 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
         feeder.finish()
         parakeetEngine = nil
-        nemotronEngine = nil
-        segmenter = nil
-        transcribe = nil
         appleEngine?.stop()
         appleEngine = nil
         eventContinuation.finish()
@@ -339,7 +307,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed() }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .nemotron:
+        case .parakeet:
             acceptParakeet(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)
@@ -349,9 +317,9 @@ public final class UnifiedVoiceSession {
     // MARK: - Parakeet path
 
     private func acceptParakeet(_ samples: [Float]) {
-        guard let segmenter else { return }
+        guard let engine = parakeetEngine else { return }
         let now = uptimeMs()
-        let segments = segmenter.accept(samples)
+        let segments = engine.segmenter.accept(samples)
         let paused = pauseDetector.accept(samples)
         audioSamplesProcessed += samples.count
 
@@ -367,7 +335,7 @@ public final class UnifiedVoiceSession {
             pauseToDecode = false
         } else {
             pendingSpeech.append(contentsOf: samples)
-            let nowSpeaking = segmenter.isSpeaking
+            let nowSpeaking = engine.segmenter.isSpeaking
             setSpeaking(nowSpeaking)
             if nowSpeaking {
                 speechBuffered = true
@@ -400,11 +368,13 @@ public final class UnifiedVoiceSession {
 
     private func decodeParakeetPartial(_ samples: [Float], generation: Int, settled: Bool) async {
         defer { partialDecoding = false }
-        guard generation == partialGeneration, let transcribe else { return }
+        guard generation == partialGeneration, let engine = parakeetEngine else { return }
         let started = uptimeMs()
         let text: String
         do {
-            text = try await transcribe(samples)
+            text = try await Task.detached(priority: .userInitiated) {
+                try engine.recognizer.transcribe(samples)
+            }.value
         } catch {
             return
         }
@@ -415,7 +385,7 @@ public final class UnifiedVoiceSession {
     }
 
     private func enqueueParakeetFinal(_ samples: [Float]) {
-        guard !samples.isEmpty, let transcribe else { return }
+        guard !samples.isEmpty, let engine = parakeetEngine else { return }
         let previous = decodeTail
         decodeTail = Task { [weak self] in
             await previous?.value
@@ -423,7 +393,9 @@ public final class UnifiedVoiceSession {
             let started = uptimeMs()
             let text: String
             do {
-                text = try await transcribe(samples)
+                text = try await Task.detached(priority: .userInitiated) {
+                    try engine.recognizer.transcribe(samples)
+                }.value
             } catch {
                 return
             }
@@ -434,8 +406,8 @@ public final class UnifiedVoiceSession {
     }
 
     private func flushParakeet() {
-        guard let segmenter else { return }
-        if let segment = segmenter.flush(), segment.end > segment.start {
+        guard let engine = parakeetEngine else { return }
+        if let segment = engine.segmenter.flush(), segment.end > segment.start {
             emitEndpoint(start: segment.start, end: segment.end)
             enqueueParakeetFinal(segment.samples)
         }

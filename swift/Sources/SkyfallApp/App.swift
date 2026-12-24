@@ -1119,8 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
-            // Parakeet tells the language itself; the others are told it.
-            guard let self, self.driver is RealSession, self.settings.voiceEngine != .parakeet
+            guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer
             else { return }
             self.startSession(demo: false)
         }

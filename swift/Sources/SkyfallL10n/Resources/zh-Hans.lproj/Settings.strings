@@ -139,8 +139,6 @@
 "voice.apple.detail" = "最擅长识别 App 名称 · 在本机运行，无需额外模型";
 "voice.engine" = "语音识别引擎";
 "voice.input" = "语音输入";
-"voice.nemotron" = "Nemotron 3.5 Streaming 0.6B";
-"voice.nemotron.detail" = "支持多种语言，可在一句话中混用 · 在神经网络引擎上运行，需下载模型";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
 "voice.replies" = "回复";

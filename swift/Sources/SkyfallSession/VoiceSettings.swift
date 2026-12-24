@@ -18,18 +18,11 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     case parakeet
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
-    /// Nemotron 3.5 streaming via FluidAudio, on the Neural Engine.
-    case nemotron
-
-    /// Parakeet and Nemotron wait for the same detector to close a piece of
-    /// speech; Apple brings its own.
-    public var usesSegmenter: Bool { self != .appleSpeechAnalyzer }
 
     public var displayName: String {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
-        case .nemotron: return "Nemotron 3.5 Streaming 0.6B"
         }
     }
 
@@ -37,7 +30,6 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         switch self {
         case .parakeet: return "Recommended · best at general commands, needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
-        case .nemotron: return "Many languages, also mixed · on the Neural Engine, needs a download"
         }
     }
 }

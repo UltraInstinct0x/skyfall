@@ -303,7 +303,7 @@ struct MicrophoneRows: View {
 struct SpeechLanguageRow: View {
     @Environment(\.l10n) private var l10n
     /// Parakeet does not hear every language: choosing one it does not
-    /// know moves to Nemotron, which does, and going back to Parakeet moves
+    /// know moves to Apple's recognizer, and going back to Parakeet moves
     /// the language to English.
     @Binding var engine: VoiceEngineKind
     let onChange: () -> Void
@@ -342,7 +342,7 @@ struct SpeechLanguageRow: View {
         guard language != chosen else { return }
         chosen = language
         if engine == .parakeet, !VoiceSettings.parakeetLanguages.contains(VoiceSettings().languageCode) {
-            engine = .nemotron
+            engine = .appleSpeechAnalyzer
         }
         onChange()
     }

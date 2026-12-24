@@ -708,11 +708,15 @@ private struct SettingsPane: View {
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(l10n.string(voiceEngineKey(kind), table: .settings)).tag(kind)
+                    Text(l10n.string(
+                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
+                    )).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
-                Text(l10n.string(voiceEngineKey(voiceEngine) + ".detail", table: .settings))
+                Text(l10n.string(
+                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
+                ))
             }
             .pickerStyle(.menu)
             SpeechLanguageRow(engine: $voiceEngine, onChange: onSpeechLanguageChange)
@@ -1011,14 +1015,5 @@ private struct ModelsSections: View {
         bytes >= 1_000_000_000
             ? l10n.format("models.gb", table: .settings, Double(bytes) / 1_000_000_000)
             : l10n.format("models.mb", table: .settings, Double(bytes) / 1_000_000)
-    }
-}
-
-/// The engine's name in the Settings strings; its description is `<key>.detail`.
-func voiceEngineKey(_ kind: VoiceEngineKind) -> String {
-    switch kind {
-    case .parakeet: "voice.parakeet"
-    case .appleSpeechAnalyzer: "voice.apple"
-    case .nemotron: "voice.nemotron"
     }
 }

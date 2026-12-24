@@ -139,8 +139,6 @@
 "voice.apple.detail" = "Uygulamalarınızın adlarında en iyisi · bu Mac'te, ek model gerekmez";
 "voice.engine" = "Konuşma motoru";
 "voice.input" = "Ses girişi";
-"voice.nemotron" = "Nemotron 3.5 Streaming 0.6B";
-"voice.nemotron.detail" = "Birçok dil, aynı cümlede karışık da olur · Neural Engine'de çalışır, indirme gerektirir";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Önerilir · genel komutlarda en iyisi, indirme gerektirir";
 "voice.replies" = "Yanıtlar";
