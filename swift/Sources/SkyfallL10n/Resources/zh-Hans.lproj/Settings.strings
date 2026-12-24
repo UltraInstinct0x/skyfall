@@ -202,6 +202,8 @@
 "reply.fast" = "快";
 "reply.get" = "前往“模型”下载…";
 "reply.get.label" = "前往“模型”下载 Kokoro";
+"reply.vox" = "Vox（VoxCPM2，神经网络引擎）";
+"reply.vox.missing" = "未安装：请运行 scripts/vox/install.sh";
 "reply.kokoro" = "Kokoro 神经网络语音（中英文）";
 "reply.missing" = "未安装";
 "reply.more" = "前往“系统设置”›“辅助功能”›“阅读与朗读”获取更多声音。";

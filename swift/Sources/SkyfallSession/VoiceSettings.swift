@@ -44,6 +44,8 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 
 public enum ReplyVoiceEngine: String, CaseIterable, Sendable {
     case system, kokoro
+    /// VoxCPM2 on the Neural Engine, in a server of its own.
+    case vox
 }
 
 public struct VoiceSettings {

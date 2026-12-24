@@ -230,7 +230,9 @@ public final class UnifiedVoiceSession {
             }
             let loaded: NemotronEngine
             do {
-                loaded = try await NemotronEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                loaded = try await NemotronEngine(
+                    modelsRoot: modelsRoot, silenceMs: silenceMs, language: VoiceSettings().speechLanguage
+                )
             } catch {
                 throw UnifiedVoiceSessionError.nemotronUnavailable("\(error)")
             }

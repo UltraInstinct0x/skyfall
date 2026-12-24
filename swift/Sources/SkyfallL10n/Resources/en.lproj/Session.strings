@@ -257,6 +257,7 @@
 "reason.line" = "a line starts on “%@”: keep away from it";
 "reason.lineOther" = "a line starts on another control: keep away from it";
 "reason.open" = "could not open %@";
+"reason.nothing" = "Nothing on this screen matches %@.";
 "reason.find" = "could not find %@";
 "reason.activate" = "could not activate";
 "reason.screen" = "I could not read the screen.";

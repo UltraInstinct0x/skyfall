@@ -7,8 +7,9 @@ import SkyfallVoice
 // NemotronEngine — Nemotron 3.5 streaming (multilingual) on the Neural Engine,
 // through FluidAudio, behind the same voice activity detector Parakeet uses.
 //
-// The model hears 40 languages and is left to tell them apart itself: a
-// sentence may change language half way.
+// The model hears 40 languages. It is told the one chosen in Settings and
+// still hears words of another in between; left to guess, it takes short
+// Turkish requests for other languages.
 //
 // It is a streaming model, and Skyfall hands it whole pieces of speech. Cut
 // close, it loses the first word and the last one, and returns nothing for a
@@ -32,13 +33,13 @@ public actor NemotronRecognizer {
     private var last: Task<String, Error>?
 
     /// Loads the model, and downloads it the first time.
-    public init() async throws {
+    public init(language: String) async throws {
         let directory = try await StreamingNemotronMultilingualAsrManager.downloadVariant(
             languageCode: "auto", chunkMs: Self.chunkMs
         )
         manager = StreamingNemotronMultilingualAsrManager()
         try await manager.loadModels(from: directory)
-        await manager.setLanguage("auto")
+        await manager.setLanguage(language)
     }
 
     public func transcribe(_ samples: [Float]) async throws -> String {
@@ -63,7 +64,7 @@ public final class NemotronEngine: @unchecked Sendable {
     public let recognizer: NemotronRecognizer
     public let segmenter: SpeechSegmenter
 
-    public init(modelsRoot: URL, silenceMs: Double = 300) async throws {
+    public init(modelsRoot: URL, silenceMs: Double = 300, language: String) async throws {
         guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
             throw NemotronEngineError.sherpaLibraryMissing
         }
@@ -78,6 +79,6 @@ public final class NemotronEngine: @unchecked Sendable {
             settings: VadSettings(minSilenceDuration: Float(silenceMs / 1000))
         )
         segmenter = SpeechSegmenter(detector: vad)
-        recognizer = try await NemotronRecognizer()
+        recognizer = try await NemotronRecognizer(language: language)
     }
 }

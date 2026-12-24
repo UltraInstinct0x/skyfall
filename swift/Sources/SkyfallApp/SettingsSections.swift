@@ -589,20 +589,29 @@ struct ReplyVoiceRows: View {
             let code = VoiceSettings().languageCode
             // Kokoro speaks Chinese and English.
             let neural = ReplyVoices.kokoroLanguages.contains(code)
-            let system = engine == .system || !neural
-            let available = system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
-            if neural {
-                Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
-                    Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
+            let vox = engine == .vox
+            let system = !vox && (engine == .system || !neural)
+            let available = vox ? VoxServer.isInstalled
+                : system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
+            Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
+                Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
+                if neural || engine == .kokoro {
                     Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
                 }
-                .pickerStyle(.menu)
-                .onChange(of: engine) {
-                    VoiceSettings().replyEngine = engine
-                    engineChanged()
-                }
+                Text(l10n.string("reply.vox", table: .settings)).tag(ReplyVoiceEngine.vox)
             }
-            if system {
+            .pickerStyle(.menu)
+            .onChange(of: engine) {
+                VoiceSettings().replyEngine = engine
+                engineChanged()
+            }
+            if vox {
+                if !available {
+                    LabeledContent(l10n.string("reply.vox", table: .settings)) {
+                        Text(l10n.string("reply.vox.missing", table: .settings)).foregroundStyle(.secondary)
+                    }
+                }
+            } else if system {
                 let menu = ReplyVoices.choices(
                     voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice], languages: [code]
                 ) { id in

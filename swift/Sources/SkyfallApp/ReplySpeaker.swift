@@ -32,6 +32,7 @@ final class ReplySpeaker: ReplySpeaking {
     private let settings: VoiceSettings
     private let system: () -> any ReplyPlayback
     private let neural: (SherpaTtsEngine) -> any ReplyPlayback
+    private let vox: () -> any ReplyPlayback
     private var engine: SherpaTtsEngine?
     private var playback: (any ReplyPlayback)?
     private var currentID: UUID?
@@ -42,8 +43,11 @@ final class ReplySpeaker: ReplySpeaking {
     init(
         settings: VoiceSettings = VoiceSettings(),
         system: @escaping () -> any ReplyPlayback = { SystemReplyPlayback() },
-        neural: @escaping (SherpaTtsEngine) -> any ReplyPlayback = { SherpaTtsPlayback(engine: $0) }
+        neural: @escaping (SherpaTtsEngine) -> any ReplyPlayback = { SherpaTtsPlayback(engine: $0) },
+        vox: @escaping () -> any ReplyPlayback = { VoxReplyPlayback() }
     ) {
+        self.vox = vox
+        if settings.replyEngine == .vox, settings.speakReplies || settings.speakConfirmations { VoxServer.warm() }
         self.settings = settings
         self.system = system
         self.neural = neural
@@ -57,7 +61,11 @@ final class ReplySpeaker: ReplySpeaking {
         isSpeakingAnswer = isAnswer
         // Kokoro knows Chinese and English: another language goes to the system voice.
         let language = ReplyVoices.language(of: trimmed, spoken: settings.languageCode)
-        if settings.replyEngine == .kokoro, ReplyVoices.kokoroLanguages.contains(language) {
+        if settings.replyEngine == .vox, VoxServer.isInstalled {
+            // Vox speaks thirty languages, Turkish among them.
+            engine = nil
+            start(vox(), text: trimmed)
+        } else if settings.replyEngine == .kokoro, ReplyVoices.kokoroLanguages.contains(language) {
             let engine = engine ?? SherpaTtsEngine(modelsRoot: SkyfallCore.modelRoot())
             self.engine = engine
             start(neural(engine), text: trimmed)

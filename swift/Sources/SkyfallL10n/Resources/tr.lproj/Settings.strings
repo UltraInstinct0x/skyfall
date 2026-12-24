@@ -202,6 +202,8 @@
 "reply.fast" = "Hızlı";
 "reply.get" = "Modeller'den İndir…";
 "reply.get.label" = "Kokoro'yu Modeller'den indir";
+"reply.vox" = "Vox (VoxCPM2, Neural Engine)";
+"reply.vox.missing" = "Kurulu değil: scripts/vox/install.sh çalıştırın";
 "reply.kokoro" = "Kokoro Neural (zh/en)";
 "reply.missing" = "Yüklü değil";
 "reply.more" = "Daha fazla ses: Sistem Ayarları › Erişilebilirlik › Oku ve Seslendir.";

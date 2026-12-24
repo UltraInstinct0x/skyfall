@@ -257,6 +257,7 @@
 "reason.line" = "bir çizgi “%@” üzerinde başlıyor: ondan uzak durun";
 "reason.lineOther" = "bir çizgi başka bir denetimin üzerinde başlıyor: ondan uzak durun";
 "reason.open" = "açılamadı: %@";
+"reason.nothing" = "Bu ekranda “%@” ile eşleşen bir şey yok.";
 "reason.find" = "bulunamadı: %@";
 "reason.activate" = "etkinleştirilemedi";
 "reason.screen" = "Ekranı okuyamadım.";

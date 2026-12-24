@@ -75,7 +75,7 @@ struct SessionDisplay {
         "reason.offscreen", "reason.command", "reason.line", "reason.open", "reason.find",
         "reason.activate", "reason.screen", "reason.model", "reason.plan", "reason.explore",
         "reason.stuck", "reason.denied", "reason.secure", "reason.noField", "reason.noChange",
-        "reason.noNext",
+        "reason.noNext", "reason.nothing",
     ])
     private static let questions = Phrases(["question.yesNo", "question.unsure", "question.limit"])
     private static let steps = Phrases([

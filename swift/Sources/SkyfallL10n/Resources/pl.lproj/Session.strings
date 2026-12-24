@@ -257,6 +257,7 @@
 "reason.line" = "linia zaczyna się na elemencie „%@”: trzymaj się od niego z daleka";
 "reason.lineOther" = "linia zaczyna się na innym elemencie: trzymaj się od niego z daleka";
 "reason.open" = "nie udało się otworzyć: %@";
+"reason.nothing" = "Nic na tym ekranie nie pasuje do „%@”.";
 "reason.find" = "nie udało się znaleźć: %@";
 "reason.activate" = "nie udało się aktywować";
 "reason.screen" = "Nie udało mi się odczytać ekranu.";

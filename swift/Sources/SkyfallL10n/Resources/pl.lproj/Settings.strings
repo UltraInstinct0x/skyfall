@@ -202,6 +202,8 @@
 "reply.fast" = "Szybko";
 "reply.get" = "Pobierz w Modelach…";
 "reply.get.label" = "Pobierz Kokoro w Modelach";
+"reply.vox" = "Vox (VoxCPM2, Neural Engine)";
+"reply.vox.missing" = "Nie zainstalowano: uruchom scripts/vox/install.sh";
 "reply.kokoro" = "Kokoro Neural (zh/en)";
 "reply.missing" = "Nie zainstalowano";
 "reply.more" = "Więcej głosów: Ustawienia systemowe › Dostępność › Czytaj i mów.";
