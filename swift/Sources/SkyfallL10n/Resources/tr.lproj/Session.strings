@@ -136,17 +136,17 @@
 "direction.down" = "aşağı";
 
 // Spoken action summaries
-"spoken.done" = "Bitti — %@";
-"spoken.click" = "tıklandı: %@";
+"spoken.done" = "Tamam, %@";
+"spoken.click" = "%@ tıklandı";
 "spoken.item" = "öğe";
 "spoken.type" = "alana yazıldı";
 "spoken.scroll" = "%@ kaydırıldı";
-"spoken.key" = "basıldı: %@";
+"spoken.key" = "%@ tuşuna basıldı";
 "spoken.keys" = "tuşlar";
-"spoken.open" = "açıldı: %@";
+"spoken.open" = "%@ açıldı";
 "spoken.app" = "uygulama";
 "spoken.link" = "bağlantı açıldı";
-"spoken.point" = "gösterildi: %@";
+"spoken.point" = "%@ gösterildi";
 "spoken.it" = "öğe";
 "spoken.highlight" = "metin vurgulandı";
 "spoken.other" = "yapıldı";
