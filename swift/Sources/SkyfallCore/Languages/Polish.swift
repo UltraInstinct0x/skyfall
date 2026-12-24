@@ -136,10 +136,11 @@ extension Language {
                 asked: WordList(words: ["użyj", "uzyj", "użyć", "uzyc", "używaj", "uzywaj"])
             ),
             // Prose has every ending ("zostanie usunięty", "Usunięcie…"): stems.
+            // Not "usun" alone: it is in Turkish "istiyor musunuz" and "kutusunu".
             dialogRisks: WordList(
                 words: ["kosz", "kosza", "koszu", "kupić", "kupic", "kupisz", "przelać", "przelac", "stracisz", "stracić", "stracic"],
                 parts: [
-                    "usuń", "usun", "usuwa", "skasow", "skasuj", "wymaz", "wymaż", "wyrzuc", "wyrzuć", "odinstal", "odrzuc",
+                    "usuń", "usuni", "usuną", "usunac", "usuwa", "skasow", "skasuj", "wymaz", "wymaż", "wyrzuc", "wyrzuć", "odinstal", "odrzuc",
                     "nadpis", "zastąp", "zastap", "wyzer", "reset", "trwale", "nieodwracaln", "cofnąć", "cofnac",
                     "utrac", "utrat", "przepad", "wyśl", "wysl", "wysła", "opublik", "płatn", "platn", "zapłac", "zaplac", "zapłać", "zakup", "przelew",
                     "wylogow", "wyloguj", "wyłączyć komputer", "wylaczyc komputer", "uruchomić ponownie", "uruchomic ponownie",
