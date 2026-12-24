@@ -215,6 +215,7 @@
 "reply.speed" = "语速";
 "reply.system" = "系统";
 "reply.try" = "试听";
+"reply.turkish" = "土耳其语语音";
 "reply.voice" = "声音";
 "reply.voice.label" = "%@%@ · %@";
 "startup.disabled" = "已在“系统设置”›“通用”›“登录项”中关闭。";

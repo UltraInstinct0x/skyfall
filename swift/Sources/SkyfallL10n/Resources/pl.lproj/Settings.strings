@@ -215,6 +215,7 @@
 "reply.speed" = "Szybkość";
 "reply.system" = "Systemowa";
 "reply.try" = "Wypróbuj";
+"reply.turkish" = "Głos turecki";
 "reply.voice" = "Głos";
 "reply.voice.label" = "%@%@ · %@";
 "startup.disabled" = "Wyłączone w menu Ustawienia systemowe › Ogólne › Rzeczy otwierane podczas logowania.";

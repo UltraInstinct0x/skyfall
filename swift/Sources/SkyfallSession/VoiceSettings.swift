@@ -51,6 +51,7 @@ public struct VoiceSettings {
     public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
     public static let englishReplyVoiceKey = "skyfall.englishReplyVoice"
     public static let chineseReplyVoiceKey = "skyfall.chineseReplyVoice"
+    public static let turkishReplyVoiceKey = "skyfall.turkishReplyVoice"
     public static let replyVoiceKey = "skyfall.replyVoice"
     public static let replySpeedKey = "skyfall.replySpeed"
 
@@ -186,6 +187,13 @@ public struct VoiceSettings {
     public var chineseReplyVoice: String? {
         get { voice(forKey: Self.chineseReplyVoiceKey) }
         nonmutating set { defaults.set(newValue ?? "", forKey: Self.chineseReplyVoiceKey) }
+    }
+
+    /// Absent is Automatic: the voice chosen before there was one for
+    /// Turkish reads another language.
+    public var turkishReplyVoice: String? {
+        get { defaults.string(forKey: Self.turkishReplyVoiceKey).flatMap { $0.isEmpty ? nil : $0 } }
+        nonmutating set { defaults.set(newValue ?? "", forKey: Self.turkishReplyVoiceKey) }
     }
 
     /// The original preference stays intact when either picker changes.

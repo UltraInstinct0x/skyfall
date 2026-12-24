@@ -215,6 +215,7 @@
 "reply.speed" = "Hız";
 "reply.system" = "Sistem";
 "reply.try" = "Deneyin";
+"reply.turkish" = "Türkçe ses";
 "reply.voice" = "Ses";
 "reply.voice.label" = "%@%@ · %@";
 "startup.disabled" = "Sistem Ayarları › Genel › Oturum Açma Öğeleri bölümünde kapatılmış.";

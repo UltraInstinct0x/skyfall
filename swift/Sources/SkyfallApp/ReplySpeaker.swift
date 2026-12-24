@@ -55,7 +55,8 @@ final class ReplySpeaker: ReplySpeaking {
         interrupt()
         // Kept through a fallback to the system voice: it is the same reply.
         isSpeakingAnswer = isAnswer
-        if settings.replyEngine == .kokoro {
+        // Kokoro knows Chinese and English: Turkish goes to the system voice.
+        if settings.replyEngine == .kokoro, ReplyVoices.language(of: trimmed) != "tr" {
             let engine = engine ?? SherpaTtsEngine(modelsRoot: SkyfallCore.modelRoot())
             self.engine = engine
             start(neural(engine), text: trimmed)

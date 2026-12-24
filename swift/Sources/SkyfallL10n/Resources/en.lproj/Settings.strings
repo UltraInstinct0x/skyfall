@@ -215,6 +215,7 @@
 "reply.speed" = "Speed";
 "reply.system" = "System";
 "reply.try" = "Try it";
+"reply.turkish" = "Turkish voice";
 "reply.voice" = "Voice";
 "reply.voice.label" = "%@%@ · %@";
 "startup.disabled" = "Turned off in System Settings › General › Login Items.";

@@ -449,11 +449,24 @@ enum ReplyVoices {
             if scalar.properties.isIdeographic { han += 1 }
             letters += 1
         }
-        return han > 0 && han * 5 >= letters ? "zh" : "en"
+        if han > 0 && han * 5 >= letters { return "zh" }
+        return isTurkish(text) ? "tr" : "en"
+    }
+
+    /// Turkish is written in Latin letters, so its own letters and its
+    /// commonest words tell it from English.
+    static func isTurkish(_ text: String) -> Bool {
+        if text.unicodeScalars.contains(where: { "çğışöüÇĞİŞÖÜ".unicodeScalars.contains($0) }) { return true }
+        let words = Set(text.lowercased().split { !$0.isLetter }.map(String.init))
+        return !words.isDisjoint(with: ["ve", "bir", "bu", "evet", "tamam", "bitti", "ile", "yok"])
     }
 
     static func locale(for language: String) -> String {
-        language == "zh" ? "zh-CN" : "en-US"
+        switch language {
+        case "zh": "zh-CN"
+        case "tr": "tr-TR"
+        default: "en-US"
+        }
     }
 
     /// Only a quality upgrade can displace the system choice. Localized
@@ -480,7 +493,7 @@ enum ReplyVoices {
         voices: [Choice], saved: [String?], languages: [String] = Locale.preferredLanguages,
         lookup: (String) -> Choice?
     ) -> [Choice] {
-        let wanted = Set((["en", "zh"] + languages).compactMap {
+        let wanted = Set((["en", "zh", "tr"] + languages).compactMap {
             Locale(identifier: $0).language.languageCode?.identifier
         })
         let ids = Set(saved.compactMap { $0 })
@@ -494,7 +507,11 @@ enum ReplyVoices {
         lookup: (String) -> Voice?, automatic: (String) -> Voice?
     ) -> Voice? {
         let code = language(of: text)
-        let saved = code == "zh" ? settings.chineseReplyVoice : settings.englishReplyVoice
+        let saved = switch code {
+        case "zh": settings.chineseReplyVoice
+        case "tr": settings.turkishReplyVoice
+        default: settings.englishReplyVoice
+        }
         return saved.flatMap(lookup) ?? automatic(code)
     }
 
@@ -555,6 +572,7 @@ struct ReplyVoiceRows: View {
     @State private var speaker = VoiceSettings().kokoroSpeakerId
     @State private var voice = VoiceSettings().englishReplyVoice
     @State private var chinese = VoiceSettings().chineseReplyVoice
+    @State private var turkish = VoiceSettings().turkishReplyVoice
     @State private var speed = VoiceSettings().replySpeed
     @State private var voices = AVSpeechSynthesisVoice.speechVoices()
 
@@ -572,7 +590,7 @@ struct ReplyVoiceRows: View {
             }
             if engine == .system {
                 let menu = ReplyVoices.choices(
-                    voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice, chinese]
+                    voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice, chinese, turkish]
                 ) { id in
                     AVSpeechSynthesisVoice(identifier: id).map { ReplyVoices.choice($0, l10n: l10n) }
                 }
@@ -580,6 +598,8 @@ struct ReplyVoiceRows: View {
                     .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
                 voicePicker("reply.chinese", choices: menu, selection: $chinese)
                     .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
+                voicePicker("reply.turkish", choices: menu, selection: $turkish)
+                    .onChange(of: turkish) { VoiceSettings().turkishReplyVoice = turkish }
             } else if available {
                 Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
                     ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in

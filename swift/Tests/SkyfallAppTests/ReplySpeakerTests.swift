@@ -213,6 +213,46 @@ import Testing
         #expect(events == ["One", "Two", nil])
     }
 
+    @Test func turkishTextGetsATurkishVoice() {
+        #expect(ReplyVoices.language(of: "Tamam, Safari açıldı") == "tr")
+        #expect(ReplyVoices.language(of: "Bitti") == "tr")
+        #expect(ReplyVoices.language(of: "Skyfall Safari uygulamasını açıp kullansın mı?") == "tr")
+        #expect(ReplyVoices.language(of: "Done — opened Safari") == "en")
+        #expect(ReplyVoices.language(of: "已打开 Safari") == "zh")
+        #expect(ReplyVoices.locale(for: "tr") == "tr-TR")
+        let suite = "skyfall.tests.turkishVoice.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = VoiceSettings(defaults: defaults)
+        settings.replyVoice = "english"
+        // The voice chosen before reads English, not Turkish.
+        #expect(settings.turkishReplyVoice == nil)
+        func voice(_ text: String) -> String? {
+            ReplyVoices.resolve(for: text, settings: settings, lookup: { $0 }, automatic: { "automatic " + $0 })
+        }
+        #expect(voice("Tamam, Safari açıldı") == "automatic tr")
+        #expect(voice("Done — opened Safari") == "english")
+        settings.turkishReplyVoice = "caramel"
+        #expect(voice("Tamam, Safari açıldı") == "caramel")
+        #expect(voice("Done — opened Safari") == "english")
+    }
+
+    @Test func confirmationsAreTurkishWhereTurkishIsUsed() {
+        let suite = "skyfall.tests.spokenTurkish.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = VoiceSettings(defaults: defaults)
+        let turkish = L10n(language: UILanguage(rawValue: "tr"))
+        #expect(AppDelegate.spokenL10n(interface: .english, settings: settings) == .english)
+        #expect(AppDelegate.spokenL10n(interface: .chinese, settings: settings) == .english)
+        #expect(AppDelegate.spokenL10n(interface: turkish, settings: settings) == turkish)
+        settings.engine = .appleSpeechAnalyzer
+        settings.speechLanguage = "tr-TR"
+        #expect(AppDelegate.spokenL10n(interface: .english, settings: settings) == turkish)
+        let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: "Safari")
+        #expect(SessionDisplay(turkish).spokenConfirmation(action) == "Tamam, Safari açıldı")
+    }
+
     @Test("The speaker says whether the reply it reports is an answer")
     func answerIsMarkedWhileItIsSpoken() throws {
         let settings = try settings()
