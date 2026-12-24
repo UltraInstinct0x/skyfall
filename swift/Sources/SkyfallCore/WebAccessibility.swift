@@ -49,8 +49,26 @@ public final class WebAccessibility: @unchecked Sendable {
             return "AXEnhancedUserInterface"
         }
         let electron = bundleURL?.appendingPathComponent("Contents/Frameworks/Electron Framework.framework")
-        return electron.map { FileManager.default.fileExists(atPath: $0.path) } == true
-            ? "AXManualAccessibility" : nil
+        if electron.map({ FileManager.default.fileExists(atPath: $0.path) }) == true { return "AXManualAccessibility" }
+        return bundleURL.map { !embeddedBrowsers(in: $0).isEmpty } == true ? "AXEnhancedUserInterface" : nil
+    }
+
+    /// The frameworks of a browser that an app carries to show its pages
+    /// with: Microsoft Teams has Edge in a helper app, others have CEF.
+    static let browserFrameworks = ["Microsoft Edge Framework.framework", "Chromium Embedded Framework.framework"]
+
+    /// The bundles inside an app that hold such a browser: the app itself
+    /// or the helper apps in Contents/Helpers.
+    static func embeddedBrowsers(in app: URL) -> [URL] {
+        let files = FileManager.default
+        let helpers = (try? files.contentsOfDirectory(
+            at: app.appendingPathComponent("Contents/Helpers"), includingPropertiesForKeys: nil
+        )) ?? []
+        return ([app] + helpers.filter { $0.pathExtension == "app" }).filter { bundle in
+            browserFrameworks.contains {
+                files.fileExists(atPath: bundle.appendingPathComponent("Contents/Frameworks/" + $0).path)
+            }
+        }
     }
 
     /// Ask an app whose window shows no page for it. Returns until when
@@ -78,7 +96,26 @@ public final class WebAccessibility: @unchecked Sendable {
         if woken.isEmpty { atexit { WebAccessibility.shared.restore() } }
         let deadline = Self.nowMs() + Self.buildLimitMs
         woken[launch] = Woken(flag: flag, deadlineMs: deadline)
+        // The page of an embedded browser is built by the helper it runs in.
+        for helper in Self.helpers(of: app) {
+            let element = AXUIElementCreateApplication(helper.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, axMessagingTimeout)
+            guard !Self.isOn(flag, element) else { continue }
+            AXUIElementSetAttributeValue(element, flag as CFString, kCFBooleanTrue)
+            woken[Launch(pid: helper.processIdentifier, date: helper.launchDate)] = Woken(flag: flag, deadlineMs: deadline)
+        }
         return deadline
+    }
+
+    /// The running helper apps of `app` that hold its embedded browser.
+    private static func helpers(of app: NSRunningApplication) -> [NSRunningApplication] {
+        guard let bundle = app.bundleURL else { return [] }
+        let browsers = Set(embeddedBrowsers(in: bundle).filter { $0 != bundle }.map(\.standardizedFileURL.path))
+        guard !browsers.isEmpty else { return [] }
+        return NSWorkspace.shared.runningApplications.filter {
+            $0.processIdentifier != app.processIdentifier
+                && $0.bundleURL.map { browsers.contains($0.standardizedFileURL.path) } == true
+        }
     }
 
     /// Set every app Skyfall woke back to how it was.

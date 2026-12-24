@@ -24,6 +24,25 @@ struct WebAccessibilityTests {
         #expect(WebAccessibility.flag(bundleId: "org.example.notes", bundleURL: app) == "AXManualAccessibility")
     }
 
+    @Test func anAppWithABrowserInAHelperShowsItsPageToo() throws {
+        // Microsoft Teams: no Electron, Edge inside "Contents/Helpers/… WebView.app".
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        let helper = app.appendingPathComponent("Contents/Helpers/Notes WebView.app")
+        try FileManager.default.createDirectory(at: helper, withIntermediateDirectories: true)
+        #expect(WebAccessibility.flag(bundleId: "org.example.notes", bundleURL: app) == nil)
+        try FileManager.default.createDirectory(
+            at: helper.appendingPathComponent("Contents/Frameworks/Microsoft Edge Framework.framework"),
+            withIntermediateDirectories: true
+        )
+        #expect(WebAccessibility.flag(bundleId: "org.example.notes", bundleURL: app) == "AXEnhancedUserInterface")
+        #expect(WebAccessibility.embeddedBrowsers(in: app).map(\.lastPathComponent) == ["Notes WebView.app"])
+        let teams = URL(fileURLWithPath: "/Applications/Microsoft Teams.app")
+        if FileManager.default.fileExists(atPath: teams.path) {
+            #expect(WebAccessibility.flag(bundleId: "com.microsoft.teams2", bundleURL: teams) == "AXEnhancedUserInterface")
+        }
+    }
+
     @Test("The first walk waits until the page is there and complete")
     func waitsForPage() {
         var walks = [(3, false), (3, false), (10, true), (40, true), (40, true), (99, true)].makeIterator()
