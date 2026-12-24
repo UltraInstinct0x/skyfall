@@ -59,8 +59,11 @@ struct AppIconView: View {
     var accessibilityLabel: String {
         var label = l10n.string("appName", table: .common)
         if actsEverywhere { label += l10n.string("icon.allApps", table: .session) }
-        if muted { label += l10n.string("icon.muted", table: .session) }
-        if folded && !muted { label += awaitsPhrase ? ", waiting for “Hey Skyfall”" : ", microphone on" }
+        if muted {
+            label += l10n.string("icon.muted", table: .session)
+        } else if folded {
+            label += l10n.string(awaitsPhrase ? "icon.waiting" : "icon.listening", table: .session)
+        }
         return label
     }
 }
@@ -147,20 +150,14 @@ public struct SkyfallBarView: View {
         // The folded bar opens on the first click; waiting for a second one
         // would make it feel slow.
         .onTapGesture(count: folded ? 1 : 2, perform: folded ? onType : onResetPosition)
-        .help(folded ? foldedHelp : l10n.string("bar.drag", table: .session))
+        .help(l10n.string(folded ? foldedHelp : "bar.drag", table: .session))
         .accessibilityAddTraits(folded ? .isButton : [])
         .accessibilityAction { if folded { onType() } }
     }
 
     private var foldedHelp: String {
-        let microphone = if !snapshot.micEnabled {
-            "Microphone off."
-        } else if snapshot.awaitsPhrase {
-            "Waiting for “Hey Skyfall”."
-        } else {
-            "Microphone on."
-        }
-        return "\(microphone) Click to type a request. Drag to move."
+        guard snapshot.micEnabled else { return "bar.type.muted" }
+        return snapshot.awaitsPhrase ? "bar.type.waiting" : "bar.type.listening"
     }
 
     /// The microphone is off and no request is running.

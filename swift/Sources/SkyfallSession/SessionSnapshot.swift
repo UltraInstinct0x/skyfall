@@ -83,6 +83,11 @@ public struct SessionSnapshot: Sendable {
     public var pauseLatencyMs: Double?
     /// Undo offered after the latest live action; nil hides the undo control.
     public var undoOffer: UndoOffer?
+    /// When something was last said that is not about a running request, such
+    /// as why "all apps" was refused.
+    public var noticeAt: Date?
+    /// The person hid the bar: only something new opens it again.
+    public var noticesHidden = false
     /// Since when the bar stays open for `undoOffer`; nil when it need not.
     public var undoShownSince: Date?
     /// The person closed the finished request's card: it does not linger.
@@ -111,12 +116,14 @@ public struct SessionSnapshot: Sendable {
     }
 
     /// True while the bar has something to say that is not a request: speech is
-    /// coming in, the microphone is starting or needs attention, or the last
-    /// action can be undone. `wakes`: only what follows "Hey Skyfall" counts,
+    /// coming in, the microphone is starting or needs attention, a message just
+    /// came, or the last action can be undone. `wakes`: only what follows "Hey Skyfall" counts,
     /// and it was just said.
     public func isAttending(wakes: Bool, now: Date = Date()) -> Bool {
+        if noticesHidden { return false }
         // Also with the microphone off: that is what a failed start leaves.
         if statusIsError, errorIsAboutVoice { return true }
+        if statusText != nil, let noticeAt, now.timeIntervalSince(noticeAt) < (statusIsError ? 8 : 4) { return true }
         if undoOffer != nil, let undoShownSince, now.timeIntervalSince(undoShownSince) < 15 { return true }
         guard micEnabled else { return false }
         // Turned on, and not listening yet.
@@ -137,8 +144,29 @@ public struct SessionSnapshot: Sendable {
     /// The person hides the bar: nothing but new events opens it again.
     public mutating func dismissNotices() {
         dismissVoiceError()
-        undoShownSince = nil
-        heardAt = nil
+        noticesHidden = true
+    }
+
+    /// The person turns the microphone on: what went wrong before is over. If it
+    /// goes wrong again, that is reported again.
+    public mutating func turnMicrophoneOn() {
+        dismissVoiceError()
+        noticesHidden = false
+        micEnabled = true
+    }
+
+    /// Something to open the bar for, also after the person hid it.
+    private mutating func note() {
+        noticesHidden = false
+        // What is said about a running request stays with its card.
+        if request == nil || response != nil { noticeAt = Date() }
+    }
+
+    /// Classify the driver's raw error here, before VoiceHealth replaces the
+    /// line. A different failure must survive model installation.
+    private static func saysVoiceIsMissing(_ message: String) -> Bool {
+        message == "voice stack unavailable"
+            || message == "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
     }
 
     /// Fold one event in. The single place events mutate state, shared by the
@@ -170,12 +198,14 @@ public struct SessionSnapshot: Sendable {
         case let .transcriptPartial(text):
             transcript = text
             heardAt = Date()
+            noticesHidden = false
         case .transcriptFinal:
             transcript = ""
         case let .holdingToTalk(holding):
             // The words may come only after the key is up.
             if holdingToTalk, !holding { heardAt = Date() }
             holdingToTalk = holding
+            if holding { noticesHidden = false }
         case let .requestStarted(id, text):
             request = RequestInfo(id: id, text: text)
             requestedBy = nil
@@ -199,6 +229,8 @@ public struct SessionSnapshot: Sendable {
             pauseLatencyMs = nil
             undoOffer = nil
             undoShownSince = nil
+            noticeAt = nil
+            noticesHidden = false
             dismissed = false
         case let .requestedBy(agent):
             requestedBy = agent
@@ -206,9 +238,13 @@ public struct SessionSnapshot: Sendable {
             self.steps = steps
         case let .progress(progress):
             self.progress = progress
+        case let .voiceStarting(text):
+            statusText = text
+            statusIsError = false
         case let .statusText(text):
             statusText = text
             statusIsError = false
+            note()
             isActionDone = text == "Done"
         case let .target(target):
             self.target = target
@@ -246,19 +282,15 @@ public struct SessionSnapshot: Sendable {
         case let .error(message):
             statusText = message
             statusIsError = true
-            // Classify the driver's raw error here, before VoiceHealth replaces
-            // the line. A different failure must survive model installation.
-            isVoiceMissingError = message == "voice stack unavailable"
-                || message == "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
             errorIsAboutVoice = false
+            note()
+            isVoiceMissingError = Self.saysVoiceIsMissing(message)
         case let .voiceFailed(message):
             statusText = message
             statusIsError = true
             errorIsAboutVoice = true
-            // Classify the driver's raw error here, before VoiceHealth replaces
-            // the line. A different failure must survive model installation.
-            isVoiceMissingError = message == "voice stack unavailable"
-                || message == "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+            noticesHidden = false
+            isVoiceMissingError = Self.saysVoiceIsMissing(message)
         case let .actingPolicy(policy):
             self.policy = policy
         case let .permissionRequest(app):

@@ -548,16 +548,16 @@ private struct SettingsPane: View {
                 }
             }
         }
-        Section("Bar") {
+        Section(l10n.string("idleBar.title", table: .settings)) {
             Picker("Presentation", selection: $presentation) {
                 ForEach(BarPresentation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             Text(presentation.detail).font(.caption).foregroundStyle(.secondary)
             Picker(selection: $idleBar) {
-                ForEach(IdleBar.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(IdleBar.allCases, id: \.self) { Text($0.title(l10n: l10n)).tag($0) }
             } label: {
-                Text("Idle appearance (Classic)")
-                Text(idleBar.detail)
+                Text(l10n.string("idleBar.when", table: .settings))
+                Text(idleBar.detail(l10n: l10n))
             }
             .pickerStyle(.menu).disabled(presentation != .classic)
         }

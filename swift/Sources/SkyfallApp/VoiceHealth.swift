@@ -80,7 +80,7 @@ final class VoiceHealth {
     /// Adjust the status line after `event` was applied to `snapshot`.
     func process(
         _ event: SessionEvent, snapshot: inout SessionSnapshot, modelsRoot: URL,
-        engine: VoiceEngineKind = .parakeet, now: Date = Date()
+        engine: VoiceEngineKind = .parakeet, holdToTalk: Bool = false, now: Date = Date()
     ) {
         switch event {
         case .error where snapshot.isVoiceMissingError, .voiceFailed where snapshot.isVoiceMissingError:
@@ -100,7 +100,12 @@ final class VoiceHealth {
             shownWarning = nil
             silentSince = nil
         case let .inputLevel(level):
-            trackSilence(level: level, snapshot: &snapshot, now: now)
+            // While the talk key is up the session reports no level at all.
+            if holdToTalk, !snapshot.holdingToTalk {
+                silentSince = nil
+            } else {
+                trackSilence(level: level, snapshot: &snapshot, now: now)
+            }
         case let .state(state):
             if state == .micMuted {
                 clearWarning(&snapshot)
@@ -133,6 +138,7 @@ final class VoiceHealth {
         snapshot.statusText = warning
         snapshot.statusIsError = true
         snapshot.errorIsAboutVoice = true
+        snapshot.noticesHidden = false
         shownWarning = warning
     }
 
