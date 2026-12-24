@@ -144,9 +144,12 @@ public final class Engine {
         defer {
             if let settings { _ = lib.engineSettingsDelete(settings) }
         }
+        // SKYFALL_VISION_BACKEND: measure the picture model elsewhere than the
+        // graphics processor, which other apps keep busy.
+        let vision = ProcessInfo.processInfo.environment["SKYFALL_VISION_BACKEND"] ?? "gpu"
         try model.withCString { model in
             try "npu".withCString { npu in
-                try "gpu".withCString { gpu in
+                try vision.withCString { gpu in
                     try "cpu".withCString { cpu in
                         var created: UnsafeMutableRawPointer?
                         try Engine.check(
