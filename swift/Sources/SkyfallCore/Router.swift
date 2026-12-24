@@ -83,7 +83,7 @@ public func routePrompt(_ route: Route, task: String, summary: String) -> String
     case .open:
         text += "Reply with one name: the name of the app to open. Nothing else.\n"
     case .decline:
-        text += "Reply with one short sentence explaining why nothing on this screen fulfils the request. Nothing else.\n"
+        text += "Reply with one short sentence\(answerLanguageClause()) explaining why nothing on this screen fulfils the request. Nothing else.\n"
     default:
         text += "Reply with one line. Nothing else.\n"
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallCore
 
 // ---------------------------------------------------------------------------
 // TextNorm — normalisation shared by WER, exact match and intent match
@@ -21,7 +22,7 @@ let NUMBER_WORDS: [String: String] = [
 ///   compounds ("twenty one" → "21")
 /// - collapse whitespace
 public func normalizeText(_ text: String) -> String {
-    let lowered = text.lowercased()
+    let lowered = text.lowercasedPlain
     var tokens: [String] = []
     for character in lowered {
         if character.isLetter || character.isNumber {

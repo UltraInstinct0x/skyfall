@@ -124,6 +124,9 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// The click is one with the right button: it opens the menu of the
+    /// control, and the request is done with that.
+    public var secondary: Bool = false
 
     public init(
         task: String = "", stage: Stage = .rule, element: Element? = nil,
@@ -522,24 +525,52 @@ func heardApp(_ name: String, elements: [Element]) -> AppRef? {
 /// "the Plugins button" is the control labelled "Plugins".
 private let controlKindWords: Set<String> = ["button", "tab", "link", "icon", "checkbox", "switch", "field", "item"]
 
+/// Words that say which one of a kind is meant, not what it is called: "the
+/// next tab" is the tab after this one, not a control labelled "Next".
+private let controlPositionWords: Set<String> = ["next", "previous", "last", "new"]
+
 /// The target without the kind word it ends in; nil when it ends in none,
-/// or is nothing but one ("the button").
+/// is nothing but one ("the button"), or only a position is left ("the next
+/// tab").
 func withoutControlKind(_ target: String) -> String? {
     let words = target.split(separator: " ")
     guard words.count > 1, let last = words.last, controlKindWords.contains(last.lowercased()) else { return nil }
-    return words.dropLast().joined(separator: " ")
+    let name = words.dropLast()
+    let named = name.first.map { ["the", "a", "an"].contains($0.lowercased()) } == true ? name.dropFirst() : name
+    guard let only = named.first else { return nil }
+    if named.count == 1, controlPositionWords.contains(only.lowercased()) { return nil }
+    return name.joined(separator: " ")
 }
 
 /// Whether the request only asks to be shown where something is ("where is
-/// Recents", "point at Save", "highlight the total"). Its answer is a mark or
-/// a question, never an action. "How do I…" is left out: it names a goal.
+/// Recents", "point at Save"). Its answer is a mark or a question, never an
+/// action. Left out: "how do I…", which names a goal; "where is Share and
+/// click it", which goes on to an action; and "highlight…" / "underline…",
+/// which may ask for formatting ("underline the selected text").
 public func asksOnlyWhere(_ text: String) -> Bool {
-    guard case .single(let command)? = parseRequest(text) else { return false }
-    switch command {
-    case .point(let target): return !target.hasPrefix("how do ")
-    case .highlight: return true
-    default: return false
+    guard case .single(.point(let target))? = parseRequest(text) else { return false }
+    return !target.hasPrefix("how do ") && !goesOnToAnAction(target)
+}
+
+/// Whether a point target carries a second request: "share and click it",
+/// "the sidebar, then close it". The grammar reads the whole of it as the
+/// thing to find, so what follows a joining word is looked at on its own: a
+/// command, or a click-style verb with an object (clicks are resolved by the
+/// cascade, not the grammar). "Find and Replace" is a name: "replace" alone
+/// is neither.
+private func goesOnToAnAction(_ target: String) -> Bool {
+    for separator in [" and then ", ", then ", " then ", " and ", ". "] {
+        var rest = Substring(target)
+        while let range = rest.range(of: separator) {
+            rest = rest[range.upperBound...]
+            if LEADING_VERBS.contains(where: { rest.hasPrefix($0 + " ") }) { return true }
+            switch parseRequest(String(rest)) {
+            case nil, .single(.point)?: continue
+            default: return true
+            }
+        }
     }
+    return false
 }
 
 /// Point or underline a target without clicking. A unique AX match wins;
@@ -562,18 +593,19 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
             continues: false, note: "highlight"
         )
     }
-    func found(_ target: String) -> [Int] {
+    func named(_ target: String) -> [Int] {
         let phrase = normalizePhrase(target)
-        let matches = ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
-        return matches.isEmpty
-            ? elements.enumerated().filter { _, element in
-                element.enabled && element.label.lowercased().contains(target.lowercased())
-            }.map(\.offset)
-            : matches
+        return ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
     }
-    var fuzzy = found(target)
-    // "Where is the Plugins button": no label carries the word "button".
-    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = found(name) }
+    var fuzzy = named(target)
+    if fuzzy.isEmpty {
+        fuzzy = elements.enumerated().filter { _, element in
+            element.enabled && element.label.lowercased().contains(target.lowercased())
+        }.map(\.offset)
+    }
+    // "Where is the Plugins button": no label carries the word "button". The
+    // name alone must be a label: "save" inside "Autosave" is another control.
+    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = named(name) }
     guard fuzzy.count == 1 else {
         if fuzzy.isEmpty {
             return InstantPlan(
@@ -629,6 +661,24 @@ let LEADING_VERBS = [
     "check",
 ]
 let STOP_WORDS: Set<String> = ["the", "a", "an", "my", "button", "link", "field", "tab"]
+
+/// What "right click on the video" is to be clicked on: "the video". nil for
+/// any other request, and for one that names nothing.
+public func secondaryClickTarget(_ task: String) -> String? {
+    let words = task.split { $0 == " " || $0 == "-" }.map(String.init)
+    let plain = words.map { $0.lowercasedPlain.trimmingCharacters(in: .punctuationCharacters) }
+    var taken = 0
+    if plain.count >= 2, ["right", "secondary", "control", "ctrl"].contains(plain[0]), plain[1] == "click" {
+        taken = 2
+    } else if plain.count >= 3, plain[0] == "context", plain[1] == "menu", ["of", "for", "on"].contains(plain[2]) {
+        taken = 2
+    } else {
+        return nil
+    }
+    if taken < plain.count, ["on", "of", "for", "at"].contains(plain[taken]) { taken += 1 }
+    let target = words.dropFirst(taken).joined(separator: " ")
+    return target.trimmingCharacters(in: .punctuationCharacters).isEmpty ? nil : target
+}
 
 /// First quoted string in the task (`"..."`, `'...'`, or curly quotes).
 public func quotedString(_ task: String) -> String? {
@@ -1180,7 +1230,7 @@ public let TYPING_VERB_PREFIXES = ["type ", "write ", "enter ", "fill in ", "fil
 /// A search request ("search for an iPhone", "look up flights"): typed into
 /// the page's own search box when there is one, then submitted.
 public func isSearchRequest(_ task: String) -> Bool {
-    let lowered = task.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let lowered = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
     return lowered.hasPrefix("search for ") || lowered.hasPrefix("look up ")
 }
 
@@ -1239,7 +1289,7 @@ public func isFieldMention(_ phrase: String) -> Bool {
 /// text.
 public func typingPayload(_ task: String) -> String? {
     if let quoted = quotedString(task), !quoted.isEmpty { return quoted }
-    let trimmed = task.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines))
     let lowered = trimmed.lowercased()
     for prefix in TYPING_VERB_PREFIXES {
         guard lowered.hasPrefix(prefix) else { continue }
@@ -1316,8 +1366,10 @@ public func shortcutCandidates(keymap: Keymap, frontApp: FrontAppInfo?) -> [Shor
 /// The tree-text answer route accepts tree text below this many characters of
 /// labels, and the route fails rather than falling back to a live capture.
 public let TREE_ANSWER_MIN_CHARS = 120
-/// Answer conversations cap here: about 60 words of plain text.
-public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 96
+/// Answer conversations cap here: about 40 words of plain text. The model was
+/// tuned with "at most 60 words"; asking for 40 gave shorter answers, and no
+/// new mistakes, on the screens compared for #29.
+public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
 
 /// When the first text of a reply arrived; it does so on the model's thread.
 private final class FirstTextClock: @unchecked Sendable {
@@ -1345,7 +1397,7 @@ func treeTextAnswer(
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
     prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 60 words of plain text. Nothing else.\n"
+    prompt += "Answer in at most 40 words of plain text\(answerLanguageClause()). Nothing else.\n"
     prompt += "<turn|>\n"
     let started = DispatchTime.now()
     let first = FirstTextClock()
@@ -1701,6 +1753,13 @@ private func decideStages(
                 fallback.note = note
                 fallback.route = route?.rawValue
                 return finish(fallback, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            }
+            if asksForWords(args.task) {
+                return try routeTurn(
+                    .answer, activeModel, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
@@ -2214,4 +2273,13 @@ func finish(
     }
     decision.timings.totalMs = elapsedMsPublic(totalStarted)
     return decision
+}
+/// ", in Turkish" when the one language chosen in Settings › Voice is not
+/// English: the model answers in English otherwise, and the voice chosen
+/// for that language would read it.
+func answerLanguageClause(_ language: String? = UserDefaults.standard.string(forKey: "skyfall.speechLanguage")) -> String {
+    guard let code = language.flatMap({ Locale(identifier: $0).language.languageCode?.identifier }), code != "en",
+          let name = Locale(identifier: "en").localizedString(forLanguageCode: code)
+    else { return "" }
+    return ", in \(name)"
 }

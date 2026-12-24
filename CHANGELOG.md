@@ -2,13 +2,31 @@
 
 ## Unreleased
 
-- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari.
-- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
-  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
-- **Fix:** "Show me the Plugins button" points at the control called "Plugins" instead of
-  clicking it, and "Where is…" that finds nothing asks instead of clicking something.
+- **Turkish:** Settings › General › Interface Language has Turkish. Deleting, sending,
+  paying and the like ask for Confirm in Turkish apps too, "evet" or "hayır" answers a
+  question, "dur" stops a running request, and apps are known by their Turkish names.
+  "Safari'yi aç", "aşağı kaydır", "yeni sekme", "geri" or "kopyala" work at once, and so do
+  requests with the name or the text before the verb: "Gönder butonuna tıkla", "merhaba
+  yaz", "YouTube'da kedi ara", "x.com'a git". A capital "İ" is read as an "i". Spoken
+  replies stay in English.
+- **Faster answers:** written answers take about a third less time, and finding a button
+  on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
+  model file guesses the next words and the model checks them, so only the
+  wording may differ slightly. Settings › Models turns it off.
+- **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
+  paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
+  question, "przestań" stops a running request, and apps are known by their Polish names.
+  "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
+  YouTube" work at once, as they do in English. Spoken replies stay in English.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
+- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
+  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari.
+- **Fix:** "Show me the Plugins button" points at the one control called "Plugins" instead of
+  clicking it, and "Where is…" that finds nothing asks instead of clicking something.
+- **Fix:** with spoken replies on, the answer card stays up while the answer is being
+  read out, and for two seconds after, instead of closing mid-sentence.
 
 ## 0.3.1 — 2026-12-24
 

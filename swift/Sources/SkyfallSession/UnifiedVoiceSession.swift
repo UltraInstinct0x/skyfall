@@ -316,6 +316,22 @@ public final class UnifiedVoiceSession {
 
     // MARK: - Parakeet path
 
+    /// A request is said in a few seconds: 4 s at 16 kHz.
+    static let requestSamples = 64000
+
+    /// How long to wait between two readings of speech that is still going on.
+    ///
+    /// Each reading starts from the first word again, so someone who keeps
+    /// talking - a video, a call, a conversation in the room - was read over
+    /// and over, longer every second: a whole processor core and more, for
+    /// text nobody acts on. While it is as short as a request it is read at
+    /// the usual pace; after that the wait grows with what there is to read,
+    /// and the cost stays a fraction of the speech.
+    static func partialInterval(base: Double, buffered: Int) -> Double {
+        guard buffered > requestSamples else { return base }
+        return base * Double(buffered) / Double(requestSamples) * 2
+    }
+
     private func acceptParakeet(_ samples: [Float]) {
         guard let engine = parakeetEngine else { return }
         let now = uptimeMs()
@@ -349,7 +365,9 @@ public final class UnifiedVoiceSession {
             }
             // At a pause the text is most likely complete: decode it now
             // instead of at the next turn of the clock.
-            if inWindow, pauseToDecode || now - lastPartialMs > partialIntervalMs,
+            let interval = Self.partialInterval(base: partialIntervalMs, buffered: pendingSpeech.count)
+            let brief = pendingSpeech.count <= Self.requestSamples
+            if inWindow, (pauseToDecode && brief) || now - lastPartialMs > interval,
                pendingSpeech.count > 8000, !partialDecoding
             {
                 let settled = pauseToDecode

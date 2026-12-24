@@ -17,6 +17,7 @@ private let controlSynonyms: [Set<String>] = [
     ["settings", "preferences", "options", "configuration"],
     ["search", "find", "lookup"],
     ["send", "submit"],
+    ["video", "stream", "player", "movie"],
     ["new", "create", "add", "compose"],
     ["close", "dismiss"],
     ["edit", "modify", "change", "rename"],

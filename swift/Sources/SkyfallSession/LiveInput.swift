@@ -45,6 +45,16 @@ public protocol InputPosting: AnyObject, Sendable {
     func mouseDrag(to point: CGPoint)
     func mouseUp(at point: CGPoint)
     func scroll(direction: Direction, amount: Int, at point: CGPoint?)
+    /// Press and let go of the right button: the menu of what is there.
+    func secondaryClick(at point: CGPoint)
+}
+
+extension InputPosting {
+    /// A poster without a right button has the one click.
+    public func secondaryClick(at point: CGPoint) {
+        mouseDown(at: point)
+        mouseUp(at: point)
+    }
 }
 
 /// Key codes for the action vocabulary. Named keys are fixed; character keys
@@ -203,6 +213,17 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
         )
         tag(event)
         event?.post(tap: .cghidEventTap)
+    }
+
+    public func secondaryClick(at point: CGPoint) {
+        lock.withLock { lastMouse = point }
+        for type in [CGEventType.rightMouseDown, .rightMouseUp] {
+            let event = CGEvent(
+                mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .right
+            )
+            tag(event)
+            event?.post(tap: .cghidEventTap)
+        }
     }
 
     public func scroll(direction: Direction, amount: Int, at point: CGPoint?) {
@@ -610,7 +631,9 @@ public final class LiveInputController: @unchecked Sendable {
     /// Returns false, without a click, when `goesOn` is false by the time the
     /// pointer is there. `atOnce` leaves out the way there.
     @discardableResult
-    public func click(at point: CGPoint, atOnce: Bool = false, while goesOn: () -> Bool = { true }) -> Bool {
+    public func click(
+        at point: CGPoint, atOnce: Bool = false, secondary: Bool = false, while goesOn: () -> Bool = { true }
+    ) -> Bool {
         if atOnce {
             guard goesOn() else { return false }
             moveMouse(to: point)
@@ -618,8 +641,13 @@ public final class LiveInputController: @unchecked Sendable {
         } else {
             guard easeMouseTo(point, while: goesOn) else { return false }
         }
-        mouseDown(at: point)
-        mouseUp(at: point)
+        if secondary {
+            lock.withLock { lastMousePoint = point }
+            poster.secondaryClick(at: point)
+        } else {
+            mouseDown(at: point)
+            mouseUp(at: point)
+        }
         return true
     }
 

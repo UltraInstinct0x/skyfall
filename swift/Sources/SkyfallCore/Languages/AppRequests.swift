@@ -17,6 +17,9 @@ struct AppRequestWords: Sendable {
     /// an app: "블루투스 켜줘" is not about Bluetooth File Exchange.
     var turnOn: [String] = []
     var turnOff: [String] = []
+    /// The same where the verb comes first: "włącz Spotify". The verbs that
+    /// only open and quit are in Commands.swift there.
+    var turnOnFirst: [String] = []
     /// After the verb: "please", "could you".
     var endings: [String] = []
     /// Words between the name and the verb that say nothing about it.
@@ -42,9 +45,13 @@ extension Language {
         all.lazy.compactMap { $0.appRequest(in: task) }.first
     }
 
-    private func appRequest(in task: String) -> AppRequest? {
+    func appRequest(in task: String) -> AppRequest? {
         let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~"))
         var rest = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
+        if let verb = apps.turnOnFirst.first(where: { rest.lowercasedPlain.hasPrefix($0 + " ") }) {
+            let name = withoutPoliteEnding(String(rest.dropFirst(verb.count)))
+            return name.isEmpty ? nil : AppRequest(verb: .turnOn, name: name.lowercasedPlain)
+        }
         /// Take one of the words off the end.
         func cut(_ words: [String]) -> Bool {
             guard let word = words.filter({ rest.hasSuffix($0) }).max(by: { $0.count < $1.count }) else { return false }
@@ -58,7 +65,7 @@ extension Language {
         guard let verb = verbs.first(where: { cut($0.1) })?.0 else { return nil }
         while cut(apps.fillers.map { " " + $0 }) {}
         guard !rest.isEmpty else { return nil }
-        return AppRequest(verb: verb, name: rest.lowercased())
+        return AppRequest(verb: verb, name: rest.lowercasedPlain)
     }
 
     /// "슬랙을" is 슬랙. A name may end like that itself ("플로"), so the whole

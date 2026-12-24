@@ -257,6 +257,7 @@
 "reason.line" = "一条线的起点位于“%@”上，请避开它";
 "reason.lineOther" = "一条线的起点位于另一个控件上，请避开它";
 "reason.open" = "无法打开%@";
+"reason.nothing" = "此屏幕上没有与“%@”匹配的内容。";
 "reason.find" = "找不到%@";
 "reason.activate" = "无法激活 App";
 "reason.screen" = "我无法读取屏幕。";

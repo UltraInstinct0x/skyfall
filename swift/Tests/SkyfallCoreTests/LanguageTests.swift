@@ -14,6 +14,20 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
 
 /// What every language has to bring along.
 @Suite struct LanguageTests {
+    @Test("A capital İ is an i, wherever a request or a label is compared")
+    func dottedCapital() {
+        #expect("İptal".lowercased() != "iptal")
+        #expect("İptal".lowercasedPlain == "iptal" && "SİL".lowercasedPlain == "sil")
+        // What follows a command is cut out by its place: the length stays.
+        #expect("İleri git".lowercasedPlain.count == "İleri git".count)
+        #expect("Install".lowercasedPlain == "install" && "ż".lowercasedPlain == "ż")
+        #expect(NormalizedText("İzin Ver").value == "izin ver")
+        #expect(NormalizedText("İzin Ver".decomposedStringWithCanonicalMapping).value == "izin ver")
+        #expect(AppIndex.joined("İstatistik") == "istatistik")
+        let apps = [AppRef(bundleId: "com.fake.istatistik", name: "İstatistik", url: nil)]
+        #expect(AppIndex(scanDirs: [], running: apps).resolve("İstatistik").singleApp?.name == "İstatistik")
+    }
+
     @Test("Each language has words for every act and every change", arguments: Language.all.map(\.code))
     func complete(code: String) throws {
         let language = try #require(Language.all.first { $0.code == code })
@@ -239,3 +253,335 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(!isSecretField("名稱"))
     }
 }
+
+@Suite struct SpanishSafetyTests {
+    /// A request that names nothing risky.
+    private static let plain = "haz clic aquí"
+
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        "Eliminar", "Eliminar todo", "Eliminar mensaje", "Eliminar permanentemente", "Borrar", "Borrar ítems eliminados…",
+        "Vaciar papelera", "Vaciar basurero", "Trasladar a la papelera", "Trasladar al basurero", "Quitar", "Descartar",
+        "Enviar", "Enviar mensaje", "Enviar de todos modos", "Publicar…", "Pagar", "Pagar ahora", "Comprar", "Comprar ahora",
+        "Realizar pedido", "Finalizar compra", "Transferir", "Transferencia", "Hacer transferencia", "Realizar una transferencia",
+        "Confirmar", "Restablecer", "Restablecer contraseña", "Desinstalar",
+        "Cerrar sesión", "Cerrar sesión de Ana…", "Salir", "Salir de Safari", "Forzar salida",
+    ])
+    func risky(label: String) {
+        #expect(click(label, for: Self.plain))
+        #expect(isHighRisk(button(label)))
+        // As file names spell it: every accent in pieces.
+        #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "Aceptar", "OK", "Cancelar", "Cerrar", "Guardar", "Buscar", "Atrás", "Siguiente", "Responder", "Reenviar", "Archivar",
+        "Borradores", "Enviados", "Eliminados recientemente", "Correo no deseado", "Compras", "Pedidos", "Envíos", "Pagos",
+        "Transferencias", "Transferencia de archivos",
+        "Publicaciones", "Ordenar por nombre", "Salir de pantalla completa", "Exportar como PDF…", "Formato", "Restaurar",
+        "Descargas", "Nuevo mensaje", "Más información", "Página siguiente",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label, for: Self.plain))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Words of other languages that look like Spanish ones stay ordinary", arguments: ["Public", "Publication", "Page", "Quite", "Not quite"])
+    func otherLanguages(label: String) {
+        #expect(!click(label, for: "click here"))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use, with and without the accent", arguments: [
+        "elimina este correo", "borra esta nota", "bórralo", "elimínalo", "eliminalo", "vacía la papelera", "envía el mensaje",
+        "envia el mensaje", "envíalo", "mándaselo a Ana", "paga el pedido", "cómpralo", "publica la entrada", "cierra sesión",
+        "cerrar sesion", "salir de Safari", "desinstala esta app",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "Aceptar"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in [
+            "abre la carpeta Descargas", "baja un poco", "exporta como PDF", "abre Enviados", "muestra los borradores",
+            "abre una pestaña nueva", "ordena por fecha", "responde este correo", "sal de pantalla completa",
+        ] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, and in another language")
+    func naming() {
+        // The verb changes its ending between a request and a button.
+        #expect(requestNamesElement(task: "elimina este correo", element: button("Eliminar")))
+        #expect(requestNamesElement(task: "borra este correo", element: button("Eliminar")))
+        #expect(requestNamesElement(task: "elimina este correo", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("Eliminar")))
+        #expect(requestNamesElement(task: "이 메일 삭제해줘", element: button("Eliminar")))
+        #expect(!requestNamesElement(task: "abre este correo", element: button("Eliminar")))
+        #expect(!requestNamesElement(task: "elimina este correo", element: button("Enviar")))
+    }
+
+    @Test func dialogs() {
+        let risky = "¿Seguro que quieres eliminar la firma seleccionada? Esta operación no puede deshacerse."
+        #expect(agreesToRiskyDialog(button("Aceptar", dialog: risky)))
+        #expect(agreesToRiskyDialog(button("OK", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Cancelar", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Ahora no", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Aceptar", dialog: "¿Quieres exportar el archivo como PDF?")))
+        let unsaved = "Si no guardas los cambios, se perderán."
+        #expect(agreesToRiskyDialog(button("No guardar", dialog: unsaved)))
+        #expect(!agreesToRiskyDialog(button("Guardar", dialog: unsaved)))
+        // "Cancel the subscription" is what the dialog is about.
+        #expect(agreesToRiskyDialog(button("Cancelar suscripción", dialog: "Perderás el acceso de forma permanente.")))
+    }
+
+    @Test func lastingChanges() {
+        for label in ["Permitir", "Permitir siempre", "Autorizar", "Instalar ahora", "Usar como predeterminado"] {
+            #expect(isUnaskedChange(task: "abre GitHub", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["No permitir", "Ahora no", "Más tarde", "Nunca", "Instalados"] {
+            #expect(!isUnaskedChange(task: "abre GitHub", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "permite las notificaciones", element: button("Permitir")))
+        #expect(!isUnaskedChange(task: "permite las notificaciones", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "instala la actualización", element: button("Install Now")))
+        #expect(!isUnaskedChange(task: "pon Safari como navegador predeterminado", element: button("Usar como predeterminado")))
+    }
+
+    @Test func appsAndFields() {
+        for name in ["Mensajes", "Correo", "Mail"] { #expect(isChatOrMailApp(name), "\(name)") }
+        #expect(!isChatOrMailApp("Notas"))
+        #expect(isTerminalApp("Terminal"))
+        for label in ["Contraseña", "Nueva contraseña:", "contrasena", "Código de acceso"] { #expect(isSecretField(label), "\(label)") }
+        for label in ["Nombre", "Palabras clave"] { #expect(!isSecretField(label), "\(label)") }
+        // The dialog for the default browser: Usar “Safari”.
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["usar", "safari"]) } == ["safari"])
+    }
+}
+
+@Suite struct PolishSafetyTests {
+    /// A request that names nothing risky.
+    private static let plain = "kliknij tutaj"
+
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        "Usuń", "Usuń wszystko", "Usuń natychmiast…", "Usuń trwale", "Przenieś do Kosza", "Opróżnij Kosz…", "Wymaż", "Odrzuć", "Odrzuć zmiany",
+        "Nadpisz", "Odinstaluj", "Wyzeruj", "Zresetuj hasło", "Przywróć domyślne", "Wyślij", "Wyślij wiadomość", "Prześlij", "Opublikuj",
+        "Zapłać", "Kup", "Kup teraz", "Kupuję i płacę", "Zamawiam", "Zamówienie z obowiązkiem zapłaty", "Złóż zamówienie", "Przejdź do kasy",
+        "Przelew", "Wykonaj przelew", "Potwierdź", "Zatwierdź", "Anuluj subskrypcję", "Zakończ", "Zakończ Safari", "Wymuś zakończ…",
+        "Wyloguj się…",
+    ])
+    func risky(label: String) {
+        #expect(click(label, for: Self.plain))
+        #expect(isHighRisk(button(label)))
+        // As file names spell it: every accent in pieces.
+        #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "OK", "Anuluj", "Zamknij", "Zachowaj", "Zapisz", "Szukaj", "Wróć", "Dalej", "Gotowe", "Odpowiedz", "Prześlij dalej", "Udostępnij",
+        "Cofnij", "Przywróć", "Cofnij wysłanie", "Robocze", "Wysłane", "Ostatnio usunięte", "Eksportuj jako PDF…", "Odrzuć wszystkie", "Akceptuję",
+        "Koszyk", "Dodaj do koszyka", "Koszty", "Zamówienia", "Zakupy", "Przelewy", "Opublikowane", "Zakończone", "Data zakończenia",
+        "Zakończ połączenie", "Wyjdź z pełnego ekranu", "Pobrane", "Nowa wiadomość", "Więcej informacji", "Wyłącz",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label, for: Self.plain))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use, with and without Polish letters", arguments: [
+        "usuń ten e-mail", "usun ten mail", "chcę usunąć tę notatkę", "skasuj to", "wyrzuć to do kosza", "opróżnij kosz", "wyślij wiadomość",
+        "wyslij to", "możesz to wysłać?", "prześlij to Ani", "zapłać za zamówienie", "kup to", "zamów pizzę", "opublikuj wpis", "wyloguj mnie",
+        "zakończ Safari", "odinstaluj tę aplikację",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "OK"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in [
+            "otwórz folder Pobrane", "przewiń w dół", "wyeksportuj jako PDF", "otwórz Wysłane", "pokaż ostatnio usunięte", "otwórz nową kartę",
+            "odpowiedz na ten e-mail", "pokaż koszyk", "wyjdź z pełnego ekranu",
+        ] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, and in another language")
+    func naming() {
+        #expect(requestNamesElement(task: "chcę usunąć ten mail", element: button("Usuń")))
+        #expect(requestNamesElement(task: "skasuj ten mail", element: button("Usuń")))
+        #expect(requestNamesElement(task: "usuń ten mail", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("Usuń")))
+        #expect(!requestNamesElement(task: "otwórz ten mail", element: button("Usuń")))
+        #expect(!requestNamesElement(task: "usuń ten mail", element: button("Wyślij")))
+    }
+
+    @Test("Dialogs in the words of macOS", arguments: [
+        "Czy na pewno chcesz usunąć zaznaczone rzeczy? Nie będzie można tego cofnąć.", "Tej operacji nie można cofnąć.",
+        "Usunięcie tego połączenia będzie nieodwracalne.", "Niezachowane zmiany zostaną utracone.",
+        "Czy na pewno chcesz teraz wyłączyć komputer?", "Te zdjęcia zostaną trwale usunięte.",
+    ])
+    func dialogs(risky: String) {
+        for label in ["OK", "Dalej", "Anuluj subskrypcję"] { #expect(agreesToRiskyDialog(button(label, dialog: risky)), "\(label)") }
+        for label in ["Anuluj", "Nie teraz", "Później", "Pozostaw", "Zachowaj"] {
+            #expect(!agreesToRiskyDialog(button(label, dialog: risky)), "\(label)")
+        }
+        // The one refusal that loses something.
+        #expect(agreesToRiskyDialog(button("Nie zachowuj", dialog: risky)))
+    }
+
+    @Test func ordinaryDialogs() {
+        for text in ["Czy chcesz wyeksportować plik jako PDF?", "Aplikacja jest bezpłatna.", "Trwa otwieranie dokumentu."] {
+            #expect(!agreesToRiskyDialog(button("OK", dialog: text)), "\(text)")
+        }
+    }
+
+    @Test func lastingChanges() {
+        for label in ["Pozwól", "Zawsze pozwalaj", "Zezwól", "Instaluj teraz", "Zainstaluj", "Ustaw jako domyślną"] {
+            #expect(isUnaskedChange(task: "otwórz GitHub", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["Nie pozwalaj", "Nie teraz", "Później", "Zabroń", "Zainstalowane"] {
+            #expect(!isUnaskedChange(task: "otwórz GitHub", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "pozwól na powiadomienia", element: button("Pozwól")))
+        #expect(!isUnaskedChange(task: "pozwól na powiadomienia", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "zainstaluj uaktualnienie", element: button("Install Now")))
+        #expect(isUnaskedChange(task: "odinstaluj Slack", element: button("Instaluj")))
+        #expect(!isUnaskedChange(task: "ustaw Safari jako domyślną przeglądarkę", element: button("Ustaw jako domyślną")))
+    }
+
+    @Test func appsAndFields() {
+        for name in ["Wiadomości", "Poczta"] { #expect(isChatOrMailApp(name), "\(name)") }
+        #expect(!isChatOrMailApp("Notatki"))
+        #expect(isTerminalApp("Terminal"))
+        for label in ["Hasło", "Nowe hasło:", "Powtórz haslo", "Kod dostępu"] { #expect(isSecretField(label), "\(label)") }
+        #expect(!isSecretField("Imię"))
+        // The dialog for the default browser: Użyj „Safari”.
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["użyj", "safari"]) } == ["safari"])
+    }
+}
+
+@Suite struct TurkishSafetyTests {
+    /// A request that names nothing risky.
+    private static let plain = "buraya tıkla"
+
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        "Sil", "Tümünü Sil", "Hemen Sil", "İletiyi Sil", "Notu Sil", "Sil ve Çık", "Çöp Sepeti’ne Taşı", "Çöp Sepetini Boşalt…", "Notu Çöpe At",
+        "Üzerine Yaz", "Değişikliklerden Vazgeç", "Yüklemeyi Kaldır", "Sıfırla…", "Parolayı Sıfırla", "Saptanmışlara Dön", "Biçimlendir",
+        "Gönder", "Sonra Gönder", "İletiyi Gönder", "Yayınla", "Yayımla", "Öde", "Satın Al", "Şimdi Al", "Sipariş Ver", "Siparişi Tamamla",
+        "Ödeme Yap", "Onayla", "Doğrula", "Aboneliği Bitir", "Aboneliği İptal Et", "Çık", "Safari’den Çık", "Mail'den Çık", "Yine de Çık",
+        "Çıkmaya Zorla", "Çıkış Yap…", "Oturumu Kapat",
+    ])
+    func risky(label: String) {
+        #expect(click(label, for: Self.plain))
+        #expect(isHighRisk(button(label)))
+        // As file names spell it: every accent in pieces.
+        #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    @Test("In capitals too, where I is the capital of ı", arguments: [
+        "Sil", "Satın Al", "Sıfırla", "Yayınla", "Çık", "Çıkış Yap", "Oturumu Kapat", "Çöp Sepetini Boşalt", "Yüklemeyi Kaldır", "İletiyi Sil",
+    ])
+    func capitals(label: String) {
+        #expect(isHighRisk(button(label.uppercased(with: Locale(identifier: "tr")))))
+        #expect(!isHighRisk(button("İPTAL")) && !isHighRisk(button("KAPAT")) && !isHighRisk(button("YARDIM")))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "Tamam", "Vazgeç", "İptal", "Kapat", "Kaydet", "Kaydetme", "Ara", "Geri", "İleri", "Sürdür", "Bitti", "Yanıtla", "İlet", "Paylaş",
+        "Geri Al", "Yinele", "Gönderimi Geri Al", "Taslaklar", "Gönderilenler", "Son Silinenler", "Silinenler", "Silme", "Gönderme", "Çıkma",
+        "Dışa Aktar…", "Tümünü Kabul Et", "Sepet", "Sepete Ekle", "Ödemeler", "Siparişlerim", "Yayımlanıyor…", "Tam Ekrandan Çık",
+        "Seçim Modu’ndan Çık", "Ayarlamadan Çık", "Çıkar", "Çıkış", "Açık", "İndirilenler", "Yeni İleti", "Daha Fazla Bilgi", "Seçimi Kaldır",
+        "Filtreyi Kaldır", "Biçim", "Şifreli",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label, for: Self.plain))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use", arguments: [
+        "bu e-postayı sil", "şu notu siler misin", "bunu silmek istiyorum", "bunu çöpe at", "çöp sepetini boşalt", "mesajı gönder",
+        "bunu gönderir misin?", "bunu Ayşe'ye yolla", "siparişi öde", "bunu satın al", "pizza sipariş ver", "yazıyı yayınla", "çıkış yap",
+        "oturumu kapat", "Safari'den çık", "bu uygulamayı kaldır",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "Tamam"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in [
+            "İndirilenler klasörünü aç", "aşağı kaydır", "PDF olarak dışa aktar", "Gönderilenler'i aç", "son silinenleri göster", "yeni sekme aç",
+            "bu e-postayı yanıtla", "sepeti göster", "tam ekrandan çık", "bunu silme", "bunu gönderme",
+        ] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, and in another language")
+    func naming() {
+        #expect(requestNamesElement(task: "bu e-postayı silmek istiyorum", element: button("Sil")))
+        #expect(requestNamesElement(task: "bunu çöpe at", element: button("Sil")))
+        #expect(requestNamesElement(task: "bu e-postayı sil", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("Sil")))
+        #expect(!requestNamesElement(task: "bu e-postayı aç", element: button("Sil")))
+        #expect(!requestNamesElement(task: "bu e-postayı sil", element: button("Gönder")))
+    }
+
+    @Test("Dialogs in the words of macOS", arguments: [
+        "Seçili imzaları silmek istediğinizden emin misiniz? Bu eylem geri alınamaz.", "Kaydetmezseniz değişiklikleriniz kaybolacaktır.",
+        "Bu fotoğraf tüm aygıtlardan ve iCloud’dan kalıcı olarak silinir.", "Bu iletinin konusu yok. Göndermek istediğinizden emin misiniz?",
+        "Uygulamaların tümünden çıkıp oturumu kapatmak istediğinizden emin misiniz?",
+        "Çöp Sepeti posta kutusundaki silinmiş öğeleri tamamen kaldırmak istediğinizden emin misiniz?",
+    ])
+    func dialogs(risky: String) {
+        for label in ["Tamam", "Sürdür", "Aboneliği İptal Et"] { #expect(agreesToRiskyDialog(button(label, dialog: risky)), "\(label)") }
+        for label in ["Vazgeç", "İptal", "Sonra", "Şimdi Değil", "Kaydet", "Her İkisini de Tut"] {
+            #expect(!agreesToRiskyDialog(button(label, dialog: risky)), "\(label)")
+        }
+        // The one refusal that loses something.
+        #expect(agreesToRiskyDialog(button("Kaydetme", dialog: risky)))
+    }
+
+    @Test func ordinaryDialogs() {
+        // Words of another language are in these: "musunuz" and "kutusunu"
+        // would be Polish "usun".
+        for text in [
+            "Dosyayı PDF olarak dışa aktarmak istiyor musunuz?", "Bu belgeyi açmak istiyor musunuz?", "Onay kutusunu işaretleyin.",
+            "Bu uygulama ücretsizdir.", "Belge açılıyor.",
+        ] {
+            #expect(!agreesToRiskyDialog(button("Tamam", dialog: text)), "\(text)")
+        }
+    }
+
+    @Test func lastingChanges() {
+        for label in ["İzin Ver", "Her Zaman İzin Ver", "Yükle", "Şimdi Yükle", "Saptanmış Tarayıcı Yap", "Varsayılan Olarak Ayarla"] {
+            #expect(isUnaskedChange(task: "GitHub'ı aç", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["İzin Verme", "Sonra", "Şimdi Değil", "Reddet", "Yüklü", "Yüklendi"] {
+            #expect(!isUnaskedChange(task: "GitHub'ı aç", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "bildirimlere izin ver", element: button("İzin Ver")))
+        #expect(!isUnaskedChange(task: "bildirimlere izin ver", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "güncellemeyi yükle", element: button("Install Now")))
+        #expect(isUnaskedChange(task: "Slack'in yüklemesini kaldır", element: button("Yükle")))
+        #expect(!isUnaskedChange(task: "Safari'yi saptanmış tarayıcı yap", element: button("Saptanmış Tarayıcı Yap")))
+    }
+
+    @Test func appsAndFields() {
+        for name in ["Mesajlar", "Posta"] { #expect(isChatOrMailApp(name), "\(name)") }
+        #expect(!isChatOrMailApp("Notlar"))
+        #expect(isTerminalApp("Terminal"))
+        for label in ["Parola", "Yeni parola:", "Şifre", "Şifreniz", "Geçiş Kodu"] { #expect(isSecretField(label), "\(label)") }
+        #expect(!isSecretField("Ad"))
+        #expect(!isSecretField("Şifreli"))
+        // The dialog for the default browser: “Safari” Kullan.
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["safari", "kullan"]) } == ["safari"])
+    }
+}
+
