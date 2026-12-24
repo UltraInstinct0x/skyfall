@@ -55,7 +55,8 @@ def read_request(connection: socket.socket) -> dict:
         if not piece:
             break
         data += piece
-    return json.loads(data.decode("utf-8"))
+    # Skyfall connects once without a request, to have the voice loaded early.
+    return json.loads(data.decode("utf-8")) if data.strip() else {}
 
 
 def speak(model, voice, connection: socket.socket, text: str) -> None:
