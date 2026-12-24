@@ -30,7 +30,7 @@ private func withoutOpening(_ text: String) -> String {
     // "¿Puedes abrir Safari?"
     var rest = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
     while true {
-        let lowered = rest.lowercased()
+        let lowered = rest.lowercasedPlain
         guard lowered.count == rest.count,
             let opening = politeOpenings.first(where: { opening in
                 guard lowered.hasPrefix(opening) else { return false }

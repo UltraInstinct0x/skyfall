@@ -40,13 +40,26 @@ struct WordList: Sendable {
     func matches(_ text: String) -> Bool { matches(NormalizedText(text)) }
 }
 
+extension String {
+    /// Lowercase, with the Turkish "İ" as a plain "i". Swift writes it as an
+    /// "i" and its dot (U+0307) after it, which is in no list of words: "İptal"
+    /// would not be "iptal". The number of characters stays the same.
+    public var lowercasedPlain: String {
+        let lowered = lowercased()
+        guard lowered.unicodeScalars.contains("\u{307}") else { return lowered }
+        var plain = String.UnicodeScalarView()
+        for scalar in lowered.unicodeScalars where !(scalar == "\u{307}" && plain.last == "i") { plain.append(scalar) }
+        return String(plain)
+    }
+}
+
 /// Lowercase letters and digits, one space for everything between them. File
 /// names can spell "é" and "한" in several pieces: here they are one letter.
 struct NormalizedText {
     let value: String
 
     init(_ text: String) {
-        value = String(text.precomposedStringWithCanonicalMapping.lowercased().map { character -> Character in
+        value = String(text.precomposedStringWithCanonicalMapping.lowercasedPlain.map { character -> Character in
             character.isLetter || character.isNumber ? character : " "
         })
         .split(separator: " ", omittingEmptySubsequences: true)
