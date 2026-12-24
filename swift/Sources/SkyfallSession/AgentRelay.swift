@@ -245,6 +245,19 @@ public final class AgentRelay: @unchecked Sendable {
                 ["app": ["type": "string", "description": "Name of a running app, such as \"Notes\"."]],
                 readOnly: true
             ),
+            tool(
+                "annotate", "Show guidance",
+                "Replace temporary Skyfall marks on visible controls from look. Requires opt-in. Use to for a second control.",
+                ["items": ["type": "array", "minItems": 1, "maxItems": 12, "items": [
+                    "type": "object", "required": ["id", "shape"], "additionalProperties": false,
+                    "properties": [
+                        "id": id, "to": id,
+                        "text": ["type": "string", "maxLength": 140],
+                        "shape": ["type": "string", "enum": ScreenMark.Shape.allCases.map { $0.rawValue }],
+                    ] as [String: Any],
+                ] as [String: Any]] as [String: Any]], required: ["items"], readOnly: false
+            ),
+            tool("clear_annotations", "Clear guidance", "Remove this session's marks.", readOnly: false),
             tool("stop", "Stop", "Stop the step Skyfall is doing for a coding agent.", readOnly: false),
         ]
     }
@@ -266,6 +279,7 @@ public final class AgentRelay: @unchecked Sendable {
             tool: tool, client: client, app: arguments["app"] as? String, find: arguments["find"] as? String,
             session: session
         )
+        call.marks = arguments["items"] as? [[String: String]]
         call.id = arguments["id"] as? String
         call.text = arguments["text"] as? String
         call.submit = arguments["submit"] as? Bool

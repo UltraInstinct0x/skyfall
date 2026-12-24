@@ -66,14 +66,14 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     @Test("There is a tool to read, one to act and one to stop, and none to approve")
     func tools() {
         #expect(AgentRelay.tools.compactMap { $0["name"] as? String } == [
-            "look", "click", "type", "press", "scroll", "drag", "open", "screenshot", "stop",
+            "look", "click", "type", "press", "scroll", "drag", "open", "screenshot", "annotate", "clear_annotations", "stop",
         ])
     }
 
     @Test("Bad messages get an error and nothing breaks", arguments: [
         ("{", -32700), ("[]", -32600), ("{\"id\":1}", -32600),
         (#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
-        (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
+        (call(1, "annotate"), -32602), (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
         (call(1, "click"), -32602), (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
     ])
     func errors(line: String, code: Int) {

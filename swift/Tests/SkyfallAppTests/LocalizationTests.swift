@@ -213,6 +213,7 @@ struct LocalizationTests {
             "reason.line": ["a line starts on %@: keep away from it", "\"“%@”\""],
             "reason.lineOther": ["a line starts on %@: keep away from it", "\"another control\""],
             "question.twins": ["There are %@ ", "controls called “", "Say the name next to the one you mean."],
+            "question.unsure": ["I'm not sure what to do about “", "”. Can you say it another way?"],
             "reason.noApps": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"no apps.\""],
             "reason.limited": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"only: %@.\""],
         ]

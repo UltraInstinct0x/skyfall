@@ -47,10 +47,10 @@ enum SettingsTab: String, CaseIterable {
 
     var height: CGFloat {
         switch self {
-        case .general: return 620
+        case .general: return 720
         case .actions: return 560
         case .pointing: return 500
-        case .cursor: return 545
+        case .cursor: return 700
         case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
@@ -167,6 +167,13 @@ final class SettingsController {
         didSet { VoiceSettings().activation = activation }
     }
     var holdToTalk: Bool { activation == .holdToTalk }
+    var onIdleBarChange: (() -> Void)?
+    var presentation = BarPresentation.saved {
+        didSet { UserDefaults.standard.set(presentation.rawValue, forKey: BarPresentation.key) }
+    }
+    var idleBar = IdleBar.saved() {
+        didSet { idleBar.save() }
+    }
     var typeShortcut = TypeShortcut.saved() {
         didSet { typeShortcut.save() }
     }
@@ -347,6 +354,16 @@ final class SettingsController {
                 VoiceSettings().staysAwakeSeconds = $0
                 self.refresh()
             }),
+            presentation: Binding(get: { self.presentation }, set: {
+                self.presentation = $0
+                self.onIdleBarChange?()
+                self.refresh()
+            }),
+            idleBar: Binding(get: { self.idleBar }, set: {
+                self.idleBar = $0
+                self.onIdleBarChange?()
+                self.refresh()
+            }),
             typeShortcut: Binding(get: { self.typeShortcut }, set: {
                 self.typeShortcut = $0
                 self.onTypeShortcutChange?($0)
@@ -392,6 +409,7 @@ private struct SettingsPane: View {
     let onRelaunch: () -> Void
     @Binding var threshold: Double
     @Binding var micEnabled: Bool
+    @AppStorage("Skyfall.chimeOnUnclear") private var chimeOnUnclear = true
     @Binding var speakReplies: Bool
     @Binding var ignoresMacSound: Bool
     @Binding var confirmAppLaunches: Bool
@@ -411,6 +429,8 @@ private struct SettingsPane: View {
     @Binding var activation: VoiceActivation
     @Binding var wakesOnNameAlone: Bool
     @Binding var staysAwakeSeconds: Double
+    @Binding var presentation: BarPresentation
+    @Binding var idleBar: IdleBar
     @Binding var typeShortcut: TypeShortcut
     @Binding var voiceEngine: VoiceEngineKind
     let lastActionMs: Double?
@@ -449,7 +469,9 @@ private struct SettingsPane: View {
             case .general: general
             case .actions: actions
             case .pointing: PointingSections(pointing: $pointing)
-            case .cursor: CursorSections(look: $cursor)
+            case .cursor:
+                GuidanceSettings()
+                CursorSections(look: $cursor)
             case .voice: voice
             case .agents: AgentsSections(agents: $agents, model: agentsModel)
             case .privacy: HistorySections(log: .shared, openHistory: onOpenHistory)
@@ -525,6 +547,19 @@ private struct SettingsPane: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        Section(l10n.string("idleBar.title", table: .settings)) {
+            Picker("Presentation", selection: $presentation) {
+                ForEach(BarPresentation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Text(presentation.detail).font(.caption).foregroundStyle(.secondary)
+            Picker(selection: $idleBar) {
+                ForEach(IdleBar.allCases, id: \.self) { Text($0.title(l10n: l10n)).tag($0) }
+            } label: {
+                Text(l10n.string("idleBar.when", table: .settings))
+                Text(idleBar.detail(l10n: l10n))
+            }
+            .pickerStyle(.menu).disabled(presentation != .classic)
         }
         Section(l10n.string("shortcuts.title", table: .settings)) {
             Picker(selection: $typeShortcut) {
@@ -667,6 +702,12 @@ private struct SettingsPane: View {
                 Text(l10n.string("voice.speak", table: .settings))
                 Text(l10n.string("voice.speak.detail", table: .settings))
             }
+            Toggle(isOn: $chimeOnUnclear) {
+                Text("Chime for unclear requests")
+                Text("Play a short sound instead of reading back an unrecognized request.")
+            }
+            .disabled(!speakReplies)
+            ConfirmationRow(speaks: speakReplies)
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
         SpeechCorrectionsSection()

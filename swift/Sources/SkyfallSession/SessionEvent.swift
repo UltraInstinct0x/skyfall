@@ -63,6 +63,8 @@ public enum ActionKind: String, Sendable {
 
 /// A proposed (never injected) action for the pointer preview and the card.
 public struct ProposedAction: Sendable {
+    public var visualTrace: String?
+    public var imageRects: [CGRect] = []
     public var kind: ActionKind
     public var label: String?
     /// Screen point in top-left-origin coordinates, like the AX walk; nil
@@ -281,6 +283,13 @@ public enum SessionEvent: Sendable {
     case confirmDetails(ConfirmationDetails?)
     case responseDone(ResponseStatus)
     case error(String)
+    /// The voice engine is starting. No `statusText`: at launch this is no news
+    /// to open the bar for.
+    case voiceStarting(String)
+    /// The microphone or the voice models did not start.
+    case voiceFailed(String)
+    /// The talk key went down, or up again.
+    case holdingToTalk(Bool)
     /// What Skyfall does with an action it found (at start and on change).
     case actingPolicy(ActingPolicy)
     /// The next step needs a yes for this app (`confirmDetails` names it).

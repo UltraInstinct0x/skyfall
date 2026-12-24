@@ -120,9 +120,13 @@ final class ActiveRequest: @unchecked Sendable {
     /// The question this request answers by naming one of several controls.
     let choice: PendingChoice?
     /// Where the mouse was when this was asked; nil when it does not matter.
+    var imageTrace: String?
+    var imageTarget: VisualImage?
     var pointer: CGPoint?
     /// The coding agent that asked for this; nil for the person's own.
     let agent: AgentTask?
+    // Snapshot the policy once so a settings change cannot split a step.
+    let pointerMode = PointerMode.current
     /// What is to be done: the request's text, or for an answer the request
     /// that led to the question.
     var goal: String { choice?.request ?? info.text }
@@ -450,6 +454,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// App: called with the point whenever a click or vision-grounded click
     /// is about to be performed, so the UI can show a click ripple there.
     /// Invoked on the live loop's task — hop to the main actor in the UI.
+    public var presentMarks: (@MainActor @Sendable (Int32, String, [ScreenMark]) -> Bool)?
     public var clickFeedback: ((CGPoint) -> Void)?
     /// Where the pointer is while it draws. Called off the main thread.
     public var dragFeedback: ((CGPoint) -> Void)?
@@ -819,6 +824,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func setVoiceActivation(_ activation: VoiceActivation) {
         voiceSettings.activation = activation
         withLock { holdToTalkPressed = false }
+        send(.holdingToTalk(false))
         if activation == .holdToTalk {
             send(.statusText("Hold ⌥Space to talk"))
         }
@@ -843,6 +849,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // Also with nothing running: a reply may be read aloud.
         if RequestGate.isStop(text) { return text }
         let confirming = active?.withLock { $0.pendingConfirm } ?? false
+        if confirming, RequestGate.confirmationControl(text) != nil { return text }
         if confirming || asked {
             // Only a no: "no, open the window" said in the room must not
             // start something else.
@@ -886,6 +893,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return was != pressed
         }
         guard changed else { return }
+        send(.holdingToTalk(pressed))
         if pressed {
             send(.statusText("Listening…"))
             prefetchTree()
@@ -1259,10 +1267,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     return outcome == .reopen
                 }
                 if reopens { continue }
-                send(.error("microphone failed to start (\(error))"))
+                send(.voiceFailed("microphone failed to start (\(error))"))
                 send(.state(.micMuted))
                 return
             }
+            // Before "listening", or the bar takes the phrase for said and opens
+            // for a moment.
+            stayAwake(forMs: 0)
             // It took a moment, and `self.mic` was nil: turning the microphone
             // off or choosing another one had nothing to stop.
             let outcome = withLock { () -> MicChoice.Outcome in
@@ -1276,7 +1287,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return outcome
             }
             switch outcome {
-            case .listen: return stayAwake(forMs: 0)
+            case .listen: return
             case .reopen: mic.stop()
             case .discard:
                 mic.stop()
@@ -1295,11 +1306,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.statusText(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
         do {
             try await startVoiceSession()
         } catch {
-            send(.error(voiceLoadError(error)))
+            send(.voiceFailed(voiceLoadError(error)))
             return false
         }
         // Round 11, section D: listening has started - load the language
@@ -1473,7 +1484,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // Never speculate on filler-only partials (round 10b item 1).
         guard !RequestGate.isFiller(text) else { return }
         // What is under the mouse is read once, when the request is made.
-        guard pointerRequest(for: text) == nil else { return }
+        guard pointerRequest(for: text) == nil, ImageRequest(text) == nil else { return }
         // Never speculate on irreversible requests: they wait for the final
         // transcript (round 10 phase 2).
         guard !SkyfallCore.needsConfirmation(task: normalized, label: "") else { return }
@@ -1742,6 +1753,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         let display = SkyfallCore.redactIfSecureSpeech(trimmed, spoken: true)
         send(.transcriptFinal(display))
+        if consumeConfirmationControl(trimmed) { return }
         // "No, click Print instead", over a question or a running plan: that
         // one ends and the new one starts, with its own confirmation.
         if withLock({ request != nil }), display != SkyfallCore.PASSWORD_REDACTION,
@@ -1941,7 +1953,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// A yes/no final answers a pending confirmation or ask instead of
     /// starting a request; false when nothing is pending or it is not an
     /// answer. The test seam (round 10b item 1).
+    private func consumeConfirmationControl(_ text: String) -> Bool {
+        guard let control = RequestGate.confirmationControl(text),
+              let active = withLock({ request }), active.withLock({ $0.pendingConfirm }) else { return false }
+        switch control {
+        case .allowOnce:
+            _ = confirmPendingRequestByVoice()
+        case .deny:
+            cancelCurrentRequest()
+        case .showOnly:
+            if !answerPermission(.showOnly) {
+                send(.statusText("Just Show Me is available on app permission requests."))
+            }
+        case .hardware:
+            send(.statusText("Always Allow needs a physical click. Say Allow Once for this request."))
+        }
+        return true
+    }
+
     func consumeAnswer(_ text: String) -> Bool {
+        if consumeConfirmationControl(text) { return true }
         guard RequestGate.isAnswer(text) else { return false }
         let confirming = withLock({ request })?.withLock { $0.pendingConfirm } ?? false
         let asked = withLock { pendingAsk != nil }
@@ -2058,6 +2089,133 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         )
     }
 
+    private func imageDecision(_ active: ActiveRequest, target: TargetInfo, timings: Timings) async -> Decision? {
+        let task = active.info.text
+        guard active.agent == nil, active.choice == nil, treeFileOverride == nil, screenProbeOverride == nil else { return nil }
+        let query: ImageRequest
+        if let explicit = ImageRequest(task) {
+            query = explicit
+        } else if case .describe? = pointerRequest(for: task), let point = active.pointer,
+                  ImageInventory.hit(point, pid: target.pid) != nil, let implicit = ImageRequest("describe this image") {
+            query = implicit
+        } else { return nil }
+        let started = DispatchTime.now()
+        let pid = target.pid
+        var source = "no target"
+        var captured = false
+        func result(_ actions: [PlannedAction], _ route: String = "image") -> Decision {
+            var d = Decision(task: task, needsConfirmation: query.kind == .click && route == "image-click",
+                             timings: timings, actions: actions, route: route)
+            active.withLock {
+                $0.imageTrace = "\(route) · \(source)\nCapture: \(captured ? "yes" : "no") · \(route.hasPrefix("vision-") ? "local model" : "rules")"
+            }
+            d.isPointed = true
+            d.timings.totalMs = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e6
+            return d
+        }
+        func answer(_ text: String) -> Decision { result([.answer(text: text)]) }
+        guard pid > 0, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !isSystemPromptShowing() else { return answer("The front window changed or is unavailable.") }
+        if query.underPointer && !(query.kind == .click ? pointing.clicks : pointing.answers) {
+            return answer("Enable pointing for this request in Settings.")
+        }
+        let scene: ImageInventory
+        if query.underPointer, let point = active.pointer, let hit = ImageInventory.hit(point, pid: pid) {
+            source = "AX hit"
+            scene = ImageInventory([hit])
+        } else {
+            scene = ImageInventory.scan(pid: pid)
+            source = scene.truncated ? "partial AX scan" : "AX scan"
+        }
+        let images = query.targets(in: scene, pointer: active.pointer)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            return answer("The front app changed. Please try again.")
+        }
+        if query.kind == .describe {
+            let fmt = query.format
+            if let fmt, images.isEmpty {
+                return answer("I can't verify a \(fmt.uppercased()) from the image URLs. A screenshot alone can't identify the file type.")
+            }
+            if let fmt, query.asksAboutFormat(task) {
+                return answer("The image URL ends in .\(fmt). That doesn't establish its encoding or whether it moves.")
+            }
+            let region: CGRect?
+            let route: String
+            if let image = images.first, images.count == 1 {
+                region = image.bounds
+                route = "vision-image"
+            } else if query.underPointer, let point = active.pointer,
+                      let window = frontWindowFrame(pid: pid), window.contains(point) {
+                region = CGRect(x: point.x - 240, y: point.y - 180, width: 480, height: 360).intersection(window)
+                route = "vision-near-pointer"
+            } else if query.index != nil || query.underPointer {
+                return answer("I couldn't locate that image. Place the pointer over it and ask again.")
+            } else {
+                region = nil
+                route = "vision-window"
+            }
+            guard !liveSettings.isBlocked(bundleId: bundleIdentifier(pid: pid), name: target.appName),
+                  CGPreflightScreenCaptureAccess() else {
+                return answer("I can't capture this window. Check app restrictions and Screen Recording access.")
+            }
+            guard let originalWindow = frontWindowFrame(pid: pid), !active.cancelled.isSet, let model = await readyModel() else {
+                return answer("The local vision model is unavailable.")
+            }
+            guard !active.cancelled.isSet, !isSystemPromptShowing(),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let frame = frontWindowFrame(pid: pid), frame == originalWindow,
+                  let bytes = await captureWindowJPEG(pid: pid, maxWidth: region == nil ? 1400 : 3200, region: region),
+                  frontWindowFrame(pid: pid) == frame,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  !active.cancelled.isSet, !isSystemPromptShowing() else {
+                return answer("I couldn't capture a stable view. Please try again.")
+            }
+            captured = true
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let file = directory.appendingPathComponent("image.jpg")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                        attributes: [.posixPermissions: 0o700])
+                defer { try? FileManager.default.removeItem(at: directory) }
+                try bytes.write(to: file)
+                let prompt = visualQuestion(task, approximate: route == "vision-near-pointer")
+                let progress = answerProgress(for: active)
+                let reply = try modelWork.withLock {
+                    try model.answer(image: file, question: prompt, progress: progress)
+                }
+                var d = result([.answer(text: reply.text)], route)
+                d.stage = .model
+                d.timings.answerMs = reply.totalMs
+                return d
+            } catch {
+                return answer("I couldn't analyze this image locally.")
+            }
+        }
+        if query.kind == .count {
+            if images.isEmpty { return answer("I couldn't verify any matching images through Accessibility.") }
+            let count = scene.truncated ? "at least \(images.count)" : "\(images.count)"
+            return answer("Accessibility exposes \(count) matching image(s) in the visible area.")
+        }
+        guard let image = images.first else {
+            if query.format != nil { return answer("I couldn't verify that file type from the available image URLs.") }
+            if scene.truncated { return answer("The image scan was incomplete. Point to the image and try again.") }
+            return answer("I couldn't identify one image. Try pointing at it or naming its position.")
+        }
+        let box = image.bounds
+        if query.kind == .click {
+            guard image.stillAtCenter(pid: pid) else { return answer("I can't verify the image at the click location.") }
+            active.withLock { $0.imageTarget = image }
+            return result([.clickPoint(x: box.midX, y: box.midY, target: "image")], "image-click")
+        }
+        if query.kind == .point {
+            return result([.point(element: nil, x: box.midX, y: box.midY, target: "image")], "image-mark")
+        }
+        return result(images.prefix(64).map {
+            .highlight(text: "image", x: $0.bounds.minX, y: $0.bounds.minY,
+                       width: $0.bounds.width, height: $0.bounds.height)
+        }, "image-mark")
+    }
+
     // MARK: Requests
 
     /// Start a request from typed text or a final transcript.
@@ -2084,7 +2242,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // "Open Notes, actually never mind."
         if trimmed != given, RequestGate.isStop(trimmed) { return false }
         guard !trimmed.isEmpty else { return false }
-        let pointer = asWritten || pointerRequest(for: trimmed) == nil ? nil : pointerNow()
+        let image = agent == nil ? ImageRequest(trimmed) : nil
+        let usePointer = image?.underPointer == true || (!asWritten && pointerRequest(for: trimmed) != nil)
+        let pointer = usePointer ? pointerNow() : nil
         guard let (active, speculative) = withLock({ () -> (ActiveRequest, SpeculativeJob?)? in
             if request != nil { return nil }
             defer { spokenPointer = nil }
@@ -2107,7 +2267,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let started = self.timeline ?? UtteranceTimeline(sampleOrigin: audioSamplesProcessed)
             self.timeline = started
             let candidate = speculativeJob
-            let matching = active.choice != nil ? nil : candidate.flatMap {
+            let matching = active.choice != nil || image != nil ? nil : candidate.flatMap {
                 $0.normalizedText == SkyfallVoice.normalizeText(trimmed) ? $0 : nil
             }
             speculativeJob = nil
@@ -2458,7 +2618,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             ]))
 
             let frontApp = frontAppInfo(for: target)
-            if let pointed = decidePointed(active, elements: elements, target: target, timings: timings) {
+            if let visual = await imageDecision(active, target: target, timings: timings) {
+                decision = visual
+            } else if let pointed = decidePointed(active, elements: elements, target: target, timings: timings) {
                 decision = pointed
             } else if let choice = active.choice {
                 decision = decideChoice(choice, answer: active.info.text, elements: elements)
@@ -2508,7 +2670,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // The router places a request in one step; "create a note that says
         // milk" is several, and it gives up on it. When it can act the planner
         // gets to look for a first step before the person is asked.
+        // "Where is Recents" that found none, or several, stays a question:
+        // the planner can only act, and would click what was to be shown.
         if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
+            !asksOnlyWhere(active.info.text),
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -2578,16 +2743,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 recentResponseTimesMs.removeFirst(recentResponseTimesMs.count - 10)
             }
         }
-        send(.proposedAction(
-            ProposedAction(
-                action: first, p: decision.p, stage: decision.stage,
-                needsConfirmation: decision.needsConfirmation
-            )
-        ))
+        var proposal = ProposedAction(action: first, p: decision.p, stage: decision.stage,
+                                      needsConfirmation: decision.needsConfirmation)
+        proposal.visualTrace = active.withLock { $0.imageTrace }
+        if decision.route == "image-mark" {
+            proposal.imageRects = decision.actions.compactMap {
+                guard case let .highlight(_, x, y, w, h) = $0 else { return nil }
+                return CGRect(x: x, y: y, width: w, height: h)
+            }
+        }
+        send(.proposedAction(proposal))
         withLock { timeline?.notePreviewSent() }
         send(.progress(0.75))
         send(.statusText(actionSummary(first)))
 
+        if decision.route == "image-mark" {
+            send(.shownOnly)
+            send(.progress(1))
+            finish(active, .completed)
+            return
+        }
         if canAct, !active.previewOnly,
            let first = decision.actions.first, !isConversational(first) {
             // No question about an app that is off limits anyway.
@@ -2797,6 +2972,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard event.isPhysicalTakeoverInput else { return }
         if isRestOfConfirmingClick(event, active: active) { return }
+        if active.pointerMode == .independent && active.agent == nil && event.type == .mouseMoved {
+            // Movement is harmless during AX work. Never restore over user input.
+            guard active.withLock({ state in
+                guard state.usesMouse else { return false }
+                state.mouseHome = nil
+                return true
+            }) else { return }
+        }
         if active.agent != nil {
             let usesMouse = active.withLock { $0.usesMouse }
             // With the button held for a drawing, movement comes as a drag.
@@ -2947,7 +3130,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Before an agent's step that needs the mouse: wait until the person
     /// leaves it alone. False when the step must not go on.
     private func borrowMouse(_ active: ActiveRequest, while goesOn: () -> Bool) async -> Bool {
-        guard active.agent != nil else { return goesOn() }
+        guard active.agent != nil || active.pointerMode == .independent else { return goesOn() }
         let isReal = liveInput().poster is CGEventPoster
         let started = LiveClock.nowMs()
         var told = false
@@ -2984,6 +3167,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// After the step: put the pointer back where the person left it, unless
     /// they moved it meanwhile.
     private func returnMouse(_ active: ActiveRequest) async {
+        let before = withLock { lastPersonInputMs }
         let home = active.withLock {
             defer {
                 $0.usesMouse = false
@@ -2993,7 +3177,6 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard let home else { return }
         let input = liveInput()
-        let before = withLock { lastPersonInputMs }
         // The app first takes in what happened under the pointer.
         if input.poster is CGEventPoster { try? await Task.sleep(for: .milliseconds(80)) }
         guard withLock({ lastPersonInputMs }) == before else { return }
@@ -3827,6 +4010,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         let pid = active.withLock { $0.expectedPid }
         let liveAX = screenProbeOverride == nil && pid > 0
+        let independent = active.pointerMode != .follow || active.agent != nil
+        let blockedPointer = LivePostResult(ok: false, message: "This step needs the pointer. Change Settings › Cursor and try again.")
         if let refusal = protectedInputRefusal(action, pid: pid) {
             return LivePostResult(ok: false, message: refusal)
         }
@@ -3844,7 +4029,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // not move the pointer) still shows where the click lands.
                 // Not for an agent: the person may be using the mouse, and
                 // Skyfall's own cursor shows the place.
-                if active.agent == nil {
+                if !independent {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
@@ -3852,23 +4037,34 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
             if let refusal = coveredRefusal(point, pid: pid, element: element, agent: active.agent) { return refusal }
-            guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .clickPoint(let x, let y, let target):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
             if liveAX {
-                guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                if !independent {
+                    guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                }
+                guard goesOn() else { return .interrupted }
+                if let image = active.withLock({ $0.imageTarget }), !image.stillAtCenter(pid: pid) {
+                    return Self.outOfView
+                }
                 if AXActions.press(at: point, pid: pid_t(pid), label: target) {
                     return LivePostResult(ok: true, message: "pressed")
                 }
             }
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if let refusal = coveredRefusal(point, pid: pid, element: nil, agent: active.agent) { return refusal }
-            guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+            if let image = active.withLock({ $0.imageTarget }), !image.stillAtCenter(pid: pid) {
+                return Self.outOfView
+            }
+            guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
             input.press(combo)
@@ -3883,19 +4079,21 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let submits = forAgent && active.withLock { $0.planIndex + 1 < $0.plan.count }
             if inserted, !submits { return LivePostResult(ok: true, message: "typed") }
             // Selected text in the field stays selected without a click.
-            if let into, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            if let into, !(independent && liveAX && AXActions.isFocused(into, pid: pid_t(pid))) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
+                guard active.pointerMode != .never else { return blockedPointer }
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
                 if let refusal = coveredRefusal(point, pid: pid, element: into, agent: active.agent) { return refusal }
-                guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+                guard input.click(at: point, atOnce: independent, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
             guard goesOn() else { return .interrupted }
             input.postText(text)
             return LivePostResult(ok: true, message: "typed")
         case .scroll(let direction, let amount, let at):
+            guard active.pointerMode != .never else { return blockedPointer }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             let point: CGPoint?
             if let at {
@@ -3921,6 +4119,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             withLock { lastScrollMemory = (direction, amount) }
             return LivePostResult(ok: true, message: "scrolled")
         case .drag(let lines, let element):
+            guard active.pointerMode != .never else { return blockedPointer }
             let window = liveAX ? workingWindowFrame(pid: pid_t(pid)) : nil
             guard let frame = visibleFrame(of: element, window: window) else { return Self.outOfView }
             // The last point of the area still belongs to it.

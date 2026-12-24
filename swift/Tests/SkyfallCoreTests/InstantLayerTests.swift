@@ -194,6 +194,40 @@ struct GrammarTests {
         #expect(parseRequest("highlight the invoice total") == .single(.highlight(text: "the invoice total")))
     }
 
+    @Test("A control named with its kind is found by its label")
+    func kindWordIsNotPartOfTheName() {
+        func control(_ label: String, y: Double) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: y, width: 80, height: 20, enabled: true)
+        }
+        let elements = [control("Plugins", y: 100), control("Recents", y: 140), control("Share", y: 180)]
+
+        #expect(displayElementMatch(elements, task: "show me the Plugins button") == 0)
+        #expect(displayElementMatch(elements, task: "show me the Recents tab") == 1)
+        // A label that has the word keeps the exact match.
+        let withWord = elements + [control("Share button", y: 220)]
+        #expect(displayElementMatch(withWord, task: "show me the Share button") == 3)
+        // Nothing is called "button".
+        #expect(displayElementMatch(elements, task: "show me the button") == nil)
+
+        guard case .point(let element, _, _, _)? = guidancePlan(
+            target: "the plugins button", elements: elements, highlight: false
+        )?.steps.first else {
+            Issue.record("expected a point at Plugins")
+            return
+        }
+        #expect(element?.label == "Plugins")
+    }
+
+    @Test("Only requests to be shown where something is count as such")
+    func whereRequests() {
+        #expect(asksOnlyWhere("where is Recents"))
+        #expect(asksOnlyWhere("point at Save"))
+        #expect(asksOnlyWhere("highlight the invoice total"))
+        #expect(!asksOnlyWhere("how do I make a note"))
+        #expect(!asksOnlyWhere("click Recents"))
+        #expect(!asksOnlyWhere("make me a note"))
+    }
+
     @Test func spokenSitesBecomeURLs() {
         #expect(parseRequest("open github.com") == .single(.openURL(url: "https://github.com", browser: nil)))
         #expect(parseRequest("search for cats on youtube")?.singleURL?.contains("youtube.com") == true)
@@ -286,6 +320,13 @@ struct AppIndexTests {
         #expect(AppIndex.isHelper(URL(fileURLWithPath: "/System/Library/ExtensionKit/Extensions/Trackpad.appex")))
         #expect(!AppIndex.isHelper(URL(fileURLWithPath: "/Applications/Safari.app")))
         #expect(!AppIndex.isHelper(nil))
+        // A helper app inside another app that has no Dock icon runs under that app's name.
+        let helper = URL(fileURLWithPath: "/Applications/Browser.app/Contents/Frameworks/Core.framework/Helpers/Browser Helper.app")
+        #expect(AppIndex.isHelper(helper, inDock: false))
+        // An app of its own inside another one, and a menu bar app, stay apps.
+        let simulator = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app")
+        #expect(!AppIndex.isHelper(simulator, inDock: true))
+        #expect(!AppIndex.isHelper(URL(fileURLWithPath: "/Applications/Menu Bar Tool.app"), inDock: false))
     }
 }
 
