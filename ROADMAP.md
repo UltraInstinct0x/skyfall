@@ -1,0 +1,25 @@
+# Skyfall fork roadmap
+
+> Maintain a small, local-first Swift fork: reliable user-supervised computer assistance, minimal divergence from upstream and careful reuse of on-device models/runtime. Do not turn Skyfall into a remote automation platform.
+
+Baseline: 2 January 2027 · main [a92774f](https://github.com/UltraInstinct0x/skyfall/commit/a92774fb948a07501f37e97775a174496c28297b). [#13](https://github.com/UltraInstinct0x/skyfall/pull/13) is the open preview integration of upstream and local fixes (including voice); its author reported release build, lint and most tests but not a running-app check, with VoicePipelineTests excluded for a missing fixture. README documents alpha status, macOS 27/Apple silicon, pinned LiteRT-LM + Core AI and a roughly 3.2 GB model download. This is a fork maintenance plan, not an upstream product commitment.
+
+## Target work
+
+- [ ] S1 — Reconcile the fork with upstream.
+    - Review #13 against current main and upstream, preserve the local UX fixes and provenance, reconcile the pinned runtime/model versions and documented unsupported paths. Reuse reported evidence only for its exact revision; do not re-download models just to inspect a diff. Acceptance: small integration decision with exact SHA, remaining blockers, focused running-app smoke queued for an approved Apple checkpoint. Do not auto-merge #13 or change release/signing settings.
+- [ ] S2 — Maintain the user-control boundary.
+    - Own: SkyfallCore/SkyfallSession/Autopilot and existing permission/event-poster seam. Preserve local-only inference, explicit app consent, fresh target re-check, irreversible-action confirmation, physical takeover, visible stop and bounded loop. Improve refusal/unclear state and recovery when target changes; do not create remote action or consent bypass. Acceptance: relevant deterministic injected-poster cases for allowed/denied/stale/stop, and a narrow owner-approved real-app check against SkyfallFixtureApp only when needed. No live inputs by default.
+- [ ] S3 — Reuse model and voice resources, measure before adding capabilities.
+    - Own: onboarding, config/models.lock, runtime.lock, model prep, voice/session lifetime. README describes the warm cache and expensive cold compile; retain one verified compatible model/runtime/cache on each approved machine, with size checks, version-aware eviction of only owned disposable data and no repeated model downloads. Optional speech/models load on demand; stop inactive work; don't trade away model integrity or local-only operation.
+    - Acceptance: a fixed synthetic dry-run/voice workload with measured cold/warm latency, peak process-tree RAM, cache/disk footprint and cancellation; existing `scripts/memguard.sh` where applicable. No real-model/performance suite for unrelated fixes. Resource ceilings set after hardware baseline; model files and private screen/audio remain local.
+- [ ] S4 — Small native UX/voice improvements grounded in actual use.
+    - Depends: S1/S2. Prioritize accurate status, compact overlay, explicit voice start/stop and clear model/permission state, following current fork fixes and upstream contributions. Prefer shared state reducers and existing Demo driver over new GUI automation. Keep mic/screen access user-controlled and no cloud inference. Acceptance: targeted fixture or source evidence and one batched visual/voice check for changed behavior, no unnecessary OS permissions or downloads.
+- [ ] S5 — Repeatable low-cost release maintenance.
+    - Depends: required prior checks. Keep upstream comparison and fork-specific patch list short; report runtime pin and macOS/Apple silicon requirements. Use existing release process ([docs/RELEASING.md](docs/RELEASING.md)), preserve licenses and approval for signing/installing. Acceptance: one known candidate revision, relevant integrated Apple checks and actual running-app smoke for changed native features; no release when required checks are unrun.
+
+## Agent development and validation
+
+Seed active IDs as Pi Goals (not an automatic Git sync), one coordinator + independent code scopes; shared session/action contracts and dependency pins are serialized. Source and fixture work can happen headlessly when toolchains permit; actual Skyfall inference/AX/Core AI and app behavior are Mac-specific, not claimed portable. Existing `swift test` includes deterministic suites; `SKYFALL_REAL_MODEL=1` and `SKYFALL_LIVE_TESTS=1` remain gated and require explicit authorization. Run only relevant cases while developing, broader regression once for integrated safety/release changes. No simulator necessary for this macOS app. One approved heavy Apple/model job at a time, especially while the owner uses the Mac; reuse build outputs where compatible and keep failure logs only. Independent review for code/security changes, no broad auto-merge or device actions.
+
+**Non-goals:** a Linux port of Apple Core AI, hosted inference, remote command execution, automated real-user-input testing, mandatory model benchmarks on every PR, or broad agent/runtime rewrites. This draft records goals for the fork, not claims of shipped work.
